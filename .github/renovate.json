@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>hmcts/.github:renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "Limit Renovate updates for HMCTS Gradle dependencies to plain MAJOR.MINOR.PATCH versions",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "com.github.hmcts:*",
+        "com.github.hmcts.*:*"
+      ],
+      "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/"
+    }
+  ]
+}

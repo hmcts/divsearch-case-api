@@ -1,0 +1,268 @@
+import com.vladsch.flexmark.ast.Heading
+import com.vladsch.flexmark.ast.HtmlInlineComment
+import com.vladsch.flexmark.ast.Link
+import com.vladsch.flexmark.ast.LinkNodeBase
+import com.vladsch.flexmark.ast.LinkRef
+import com.vladsch.flexmark.ast.Paragraph
+import com.vladsch.flexmark.ast.StrongEmphasis
+import com.vladsch.flexmark.ast.Text
+import com.vladsch.flexmark.ext.tables.TablesExtension
+import com.vladsch.flexmark.parser.Parser
+import com.vladsch.flexmark.util.ast.Document
+import com.vladsch.flexmark.util.data.MutableDataSet
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+import org.yaml.snakeyaml.error.YAMLException
+
+import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
+
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.vladsch.flexmark:flexmark:0.64.8'
+        classpath 'com.vladsch.flexmark:flexmark-ext-tables:0.64.8'
+        classpath 'org.yaml:snakeyaml:2.7'
+    }
+}
+
+def repository = layout.projectDirectory.asFile
+def markdownFiles = fileTree(repository) {
+    include '*.md', 'docs/**/*.md', '.github/**/*.md'
+}
+
+tasks.register('checkDocs') {
+    group = 'verification'
+    description = 'Checks local Markdown links, ADR statuses and the primitives catalog.'
+
+    doLast {
+        def checks = new DocumentationChecks(repository.toPath())
+        checks.run(markdownFiles.files.collect { it.toPath() }.sort())
+    }
+}
+
+class DocumentationChecks {
+    private static final String CATALOG = 'docs/primitives.yaml'
+    private static final String DECISIONS = 'docs/decisions'
+
+    private final Path repository
+    private final Parser parser = Parser.builder(
+        new MutableDataSet().set(Parser.EXTENSIONS, [TablesExtension.create()])
+    ).build()
+    private final Map<Path, Document> documents = [:]
+    private final Map<Path, Set<String>> anchors = [:]
+    private final List<String> problems = []
+
+    DocumentationChecks(Path repository) {
+        this.repository = repository
+    }
+
+    void run(List<Path> pages) {
+        for (Path page : pages) {
+            for (def node : markdown(page).descendants) {
+                // Reference definitions carry the destination for reference-style links.
+                if (node instanceof LinkNodeBase) {
+                    String location = "${repository.relativize(page)}:${node.startLineNumber + 1}"
+                    checkLink(page, location, node.url.unescape())
+                }
+            }
+        }
+        int decisionCount = checkDecisions(pages)
+        checkCatalog()
+        if (problems) {
+            throw new GradleException("Documentation checks failed\n${problems.join('\n')}")
+        }
+        println "Checked ${pages.size()} Markdown files, ${decisionCount} ADR statuses and ${CATALOG}."
+    }
+
+    private Document markdown(Path page) {
+        documents.computeIfAbsent(page) { parser.parse(Files.readString(it)) }
+    }
+
+    private void checkLink(Path page, String location, String destination) {
+        try {
+            URI uri = new URI(destination.replace(' ', '%20'))
+            if (uri.absolute || uri.rawAuthority != null) {
+                return
+            }
+
+            Path target = resolveLinkPath(page, uri)
+            if (!target.startsWith(repository) || !Files.exists(target)) {
+                problems.add("${location}: missing local target ${destination}")
+            } else if (uri.fragment && Files.isRegularFile(target) && target.fileName.toString().endsWith('.md')
+                && !headingAnchors(target).contains(uri.fragment)) {
+                problems.add("${location}: missing heading anchor in ${destination}")
+            }
+        } catch (URISyntaxException | InvalidPathException ignored) {
+            problems.add("${location}: invalid link destination ${destination}")
+        }
+    }
+
+    private Path resolveLinkPath(Path page, URI uri) {
+        String path = uri.path
+        if (!path) {
+            return page
+        }
+        path.startsWith('/')
+            ? repository.resolve(path.substring(1)).normalize()
+            : page.parent.resolve(path).normalize()
+    }
+
+    private Set<String> headingAnchors(Path page) {
+        anchors.computeIfAbsent(page) {
+            Set<String> result = new LinkedHashSet<>()
+            for (def node : markdown(page).descendants) {
+                if (node instanceof Heading) {
+                    String base = node.anchorRefText.toLowerCase(Locale.ROOT)
+                        .replaceAll(/[^\p{L}\p{M}\p{N}_ -]/, '').replace(' ', '-')
+                    String anchor = base
+                    int suffix = 1
+                    while (!result.add(anchor)) {
+                        anchor = "${base}-${suffix++}"
+                    }
+                }
+            }
+            result
+        }
+    }
+
+    private int checkDecisions(List<Path> pages) {
+        Path directory = repository.resolve(DECISIONS)
+        Map<Path, String> decisions = [:]
+        for (Path page : pages) {
+            String filename = page.fileName.toString()
+            if (page.parent == directory && filename != '0000-template.md' && filename ==~ /[0-9]{4}-.+\.md/) {
+                decisions[page] = filename.substring(0, 4)
+            }
+        }
+        for (Path page : decisions.keySet()) {
+            checkDecisionStatus(page, decisions)
+        }
+        decisions.size()
+    }
+
+    private void checkDecisionStatus(Path page, Map<Path, String> decisions) {
+        Document document = markdown(page)
+        def labels = document.descendants.findAll { node ->
+            node instanceof StrongEmphasis && node.text.toString() == 'Status:'
+                && node.parent instanceof Paragraph && node.parent.parent == document
+                && (node.previous == null || node.previous.chars.toString().isBlank())
+        }
+        String location = repository.relativize(page).toString()
+        if (labels.size() != 1) {
+            problems.add("${location}: expected exactly one **Status:** line")
+            return
+        }
+
+        def label = labels.first()
+        def values = []
+        for (def node = label.next; node != null && node.startLineNumber == label.startLineNumber; node = node.next) {
+            if (!(node instanceof HtmlInlineComment) && !node.chars.toString().isBlank()) {
+                values.add(node)
+            }
+        }
+        String status = values && values.first() instanceof Text ? values.first().chars.toString().trim() : ''
+        if (status == 'Accepted' && values.size() == 1) {
+            return
+        }
+
+        location = "${location}:${label.startLineNumber + 1}"
+        if (status != 'Superseded by' || values.size() != 2) {
+            problems.add("${location}: expected Accepted or Superseded by followed by a link to the replacement ADR")
+            return
+        }
+        def link = values[1]
+        def destination = link instanceof Link ? link : link instanceof LinkRef ? link.getReferenceNode(document) : null
+        if (destination == null) {
+            problems.add("${location}: Superseded by must link to the replacement ADR")
+            return
+        }
+
+        String url = destination.url.unescape()
+        try {
+            URI uri = new URI(url.replace(' ', '%20'))
+            if (!uri.absolute && uri.rawAuthority == null) {
+                Path target = resolveLinkPath(page, uri)
+                String replacementNumber = decisions[target]
+                if (replacementNumber == link.text.toString() && replacementNumber > decisions[page]) {
+                    return
+                }
+            }
+        } catch (URISyntaxException | InvalidPathException ignored) {
+            // Report the invalid destination with the status.
+        }
+        problems.add("${location}: replacement link must name and point to a higher-numbered local ADR: ${link.chars}")
+    }
+
+    private void checkCatalog() {
+        Path file = repository.resolve(CATALOG)
+        if (!Files.isRegularFile(file)) {
+            problems.add("${CATALOG}: missing catalog")
+            return
+        }
+        def catalog
+        try {
+            def options = new LoaderOptions()
+            options.allowDuplicateKeys = false
+            catalog = new Yaml(new SafeConstructor(options)).load(Files.readString(file))
+        } catch (YAMLException exception) {
+            problems.add("${CATALOG}: ${exception.message}")
+            return
+        }
+        if (!(catalog instanceof Map)) {
+            problems.add("${CATALOG}: expected a mapping")
+            return
+        }
+        def groups = indexEntries(catalog.groups, 'groups')
+        def primitives = indexEntries(catalog.primitives, 'primitives')
+        primitives.each { id, primitive ->
+            if (!groups.containsKey(primitive.group)) {
+                problems.add("${CATALOG}: primitive '${id}' refers to unknown group '${primitive.group}'")
+            }
+            for (String field : ['code', 'tests', 'docs']) {
+                if (!(primitive[field] instanceof List)) {
+                    problems.add("${CATALOG}: primitive '${id}' must list its ${field} paths")
+                    continue
+                }
+                for (def path : primitive[field]) {
+                    checkCatalogPath(id, field, path)
+                }
+            }
+        }
+    }
+
+    private Map<String, Map> indexEntries(Object entries, String field) {
+        Map<String, Map> indexed = [:]
+        if (!(entries instanceof List)) {
+            problems.add("${CATALOG}: expected a list for ${field}")
+            return indexed
+        }
+        entries.eachWithIndex { entry, index ->
+            if (!(entry instanceof Map) || !(entry.id instanceof String) || entry.id.isBlank()) {
+                problems.add("${CATALOG}: ${field} entry ${index + 1} requires an ID")
+            } else if (indexed.putIfAbsent(entry.id, entry) != null) {
+                problems.add("${CATALOG}: duplicate ID '${entry.id}' in ${field}")
+            }
+        }
+        indexed
+    }
+
+    private void checkCatalogPath(String id, String field, Object value) {
+        if (value instanceof String && !value.isBlank()) {
+            try {
+                Path path = Path.of(value)
+                Path target = repository.resolve(path).normalize()
+                if (!path.absolute && target.startsWith(repository) && Files.exists(target)) {
+                    return
+                }
+            } catch (InvalidPathException ignored) {
+                // Report the invalid path with its primitive.
+            }
+        }
+        problems.add("${CATALOG}: primitive '${id}' has a missing or invalid ${field} path '${value}'")
+    }
+}

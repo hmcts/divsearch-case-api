@@ -1,0 +1,295 @@
+plugins {
+    id 'application'
+    id 'jacoco'
+    id 'info.solidsoft.pitest' version '1.19.0'
+    id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.springframework.boot' version '4.2.0'
+    id 'hmcts.ccd.sdk' version '8.19.0'
+    id 'com.github.hmcts.rse-cft-lib' version '0.19.2625'
+    id 'uk.gov.hmcts.java' version '0.12.70'
+    id 'com.diffplug.spotless' version '8.12.0'
+    id 'org.sonarqube' version '6.3.1.5724'
+    id 'com.github.ben-manes.versions' version '0.67.0'
+}
+
+group = 'uk.gov.hmcts.reform'
+version = '0.1.0-SNAPSHOT'
+
+application {
+    mainClass = 'uk.gov.hmcts.reform.divsearch.DivSearchApplication'
+}
+
+springBoot {
+    buildInfo {
+        excludes = ['time']
+    }
+}
+
+tasks.named('bootJar') {
+    archiveFileName = 'divsearch-case-api.jar'
+}
+
+tasks.named('jackson2CompatibilityGuard') {
+    dependsOn tasks.named('bootBuildInfo')
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+checkstyle {
+    toolVersion = '14.5.0'
+}
+
+jacoco {
+    toolVersion = '0.8.16'
+}
+
+spotless {
+    java {
+        target 'src/*/java/**/*.java'
+        eclipse('4.40').configFile('gradle/eclipse-java-formatter.prefs')
+        endWithNewline()
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://pkgs.dev.azure.com/hmcts/Artifacts/_packaging/hmcts-lib/maven/v1'
+    }
+}
+
+sourceSets {
+    definitionImport
+    functionalTest
+}
+
+configurations {
+    functionalTestImplementation.extendsFrom testImplementation
+    functionalTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
+ext['jackson-2-bom.version'] = '2.23.0'
+
+dependencyManagement {
+    imports {
+        // Keep the runtime S2S client's Spring Cloud dependencies aligned with Spring Boot 4.2.
+        mavenBom 'org.springframework.cloud:spring-cloud-dependencies:2026.0.0'
+    }
+}
+
+def restAssuredVersion = '7.0.0'
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-jackson2'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
+    implementation 'com.github.hmcts.java-logging:logging:8.0.0'
+    implementation 'com.github.hmcts:core-case-data-store-client:5.4.0'
+    implementation 'com.github.hmcts:idam-java-client:4.0.0'
+    implementation 'com.github.hmcts:service-auth-provider-java-client:6.1.2'
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    definitionImportImplementation sourceSets.main.output
+    definitionImportImplementation 'com.github.hmcts:befta-fw:9.2.12'
+    definitionImportImplementation "io.rest-assured:rest-assured:${restAssuredVersion}"
+    // BEFTA sends Connection: close on uploads and reads import job status using GPath.
+    definitionImportRuntimeOnly "io.rest-assured:http-client-apache5:${restAssuredVersion}"
+    definitionImportRuntimeOnly "io.rest-assured:json-path-gpath:${restAssuredVersion}"
+    functionalTestImplementation sourceSets.main.output
+    functionalTestImplementation 'com.fasterxml.jackson.core:jackson-databind'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    cftlibImplementation 'org.springframework.boot:spring-boot-starter-aspectj'
+    cftlibCompileOnly 'org.projectlombok:lombok'
+    cftlibAnnotationProcessor 'org.projectlombok:lombok'
+    cftlibTestImplementation 'org.springframework.boot:spring-boot-starter-test'
+    cftlibTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+ccd {
+    configDir.set(layout.buildDirectory.dir('ccd-definition'))
+}
+
+sourceSets.configureEach { sourceSet ->
+    tasks.named(sourceSet.compileJavaTaskName, JavaCompile) {
+        options.compilerArgs.addAll(['-Xlint:unchecked', '-Werror'])
+    }
+}
+
+tasks.withType(JavaExec).configureEach {
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+}
+
+def localSystemUpdateIdam = [
+    IDAM_CLIENT_ID: 'cftlib',
+    IDAM_CLIENT_SECRET: 'cftlib',
+    IDAM_SYSTEM_UPDATE_USERNAME: 'dasearch-workflow@example.com',
+    IDAM_SYSTEM_UPDATE_PASSWORD: 'password'
+]
+
+tasks.named('generateCCDConfig') {
+    // The SDK merges generated JSON into existing files and retains old access rows.
+    doFirst {
+        delete ccd.configDir
+    }
+    systemProperty 'server.port', '0'
+    inputs.property('callbackHost', providers.environmentVariable('DIVSEARCH_CALLBACK_URL').orElse(''))
+    inputs.property('caseTypeSuffix', providers.environmentVariable('DIVSEARCH_CASE_TYPE_SUFFIX').orElse(''))
+}
+
+tasks.withType(uk.gov.hmcts.rse.CftlibExec).configureEach {
+    authMode = uk.gov.hmcts.rse.AuthMode.Local
+    features 'localServices'
+    environment 'DIVSEARCH_CFTLIB_DEFINITIONS', layout.buildDirectory.dir('cftlib/ccd-definition').get().asFile
+    environment 'XUI_JURISDICTIONS', 'DIVORCE'
+    def localDataStoreUrl = providers.environmentVariable('DIVSEARCH_CFTLIB_DATA_STORE_URL')
+        .orElse('http://localhost:4452/data').get()
+    environment 'DIVSEARCH_CCD_DATA_STORE_URL', localDataStoreUrl
+    // Override the URL that CFTLib supplies through CORE_CASE_DATA_API_URL.
+    systemProperty 'core_case_data.api.url', localDataStoreUrl
+    environment localSystemUpdateIdam
+    environment 'DIVSEARCH_S2S_MICROSERVICE', 'ccd_gw'
+    environment 'S2S_SECRET', 'AAAAAAAAAAAAAAAA'
+    environment 'S2S_AUTHORISED_SERVICES', 'ccd_data,divsearch_frontend'
+    environment 'DIVSEARCH_SYNTHETIC_LOOKUP_ERROR_REFERENCE', '99999999999999'
+    environment 'DM_STORE_BASE_URL', 'http://localhost:${RSE_LIB_S2S_PORT:8489}/dm-store'
+    environment 'CCD_DOCUMENT_URL_PATTERN', 'http://localhost:[0-9]+/dm-store/documents/[A-Za-z0-9-]+(?:/binary)?'
+}
+
+tasks.named('cftlibTest') {
+    environment 'RSE_LIB_XUI', 'off'
+    environment 'RSE_LIB_XUI_MO', 'off'
+}
+
+apply from: 'gradle/cftlib-handover.gradle'
+apply from: 'gradle/check-docs.gradle'
+
+tasks.named('check') {
+    dependsOn tasks.named('checkDocs')
+    dependsOn tasks.named('definitionImportClasses')
+    dependsOn tasks.named('jacocoTestCoverageVerification')
+    dependsOn tasks.named('cftlibTest')
+}
+
+pitest {
+    def applicationClasses = 'uk.gov.hmcts.reform.divsearch.*'
+    def focus = providers.gradleProperty('pitestClasses').orNull
+    def focused = focus != null
+    def mutationTargets = focused ? focus.split(',', -1).collect { it.trim() } : [applicationClasses]
+    if (mutationTargets.any { it.isEmpty() }) {
+        throw new GradleException('Pass a comma-separated list of class names or package patterns to -PpitestClasses.')
+    }
+
+    pitestVersion = '1.30.2'
+    junit5PluginVersion = '1.2.3'
+    // Use the JUnit Platform launcher already managed on testRuntimeClasspath.
+    addJUnitPlatformLauncher = false
+    targetClasses = mutationTargets
+    // The Gradle plugin otherwise takes the test selector from targetClasses.
+    targetTests = [applicationClasses]
+    mainSourceSets = [sourceSets.main]
+    testSourceSets = [sourceSets.test]
+    threads = 4
+    outputFormats = ['HTML', 'XML']
+    timestampedReports = false
+    mutationThreshold = focused ? 0 : 90
+    coverageThreshold = 0
+    testStrengthThreshold = 0
+    if (focused) {
+        reportDir.set(layout.buildDirectory.dir('reports/pitest-focused'))
+    }
+    def workDirectory = focused ? 'pitest-focused-work' : 'pitest-work'
+    jvmArgs = ["-Ddivsearch.openapi.output=${layout.buildDirectory.file("${workDirectory}/openapi.json").get().asFile}"]
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+def openApiSpec = layout.buildDirectory.file('openapi/divsearch-case-api.json')
+tasks.named('test', Test) {
+    outputs.file(openApiSpec)
+    systemProperty 'divsearch.openapi.output', openApiSpec.get().asFile.absolutePath
+}
+
+['smoke', 'functional'].each { suite ->
+    tasks.register(suite, Test) {
+        group = 'verification'
+        description = "Runs ${suite} checks against the API at TEST_URL."
+        testClassesDirs = sourceSets.functionalTest.output.classesDirs
+        classpath = sourceSets.functionalTest.runtimeClasspath
+        if (suite == 'smoke') {
+            include 'uk/gov/hmcts/reform/divsearch/smoke/**'
+        }
+        inputs.property('testUrl', providers.environmentVariable('TEST_URL').orElse(''))
+        inputs.property('caseTypeSuffix', providers.environmentVariable('DIVSEARCH_CASE_TYPE_SUFFIX').orElse(''))
+    }
+}
+
+sonar {
+    properties {
+        property 'sonar.projectName', 'Reform :: divsearch-case-api'
+        property 'sonar.projectKey', "uk.gov.hmcts.reform:${rootProject.name}"
+        property 'sonar.coverage.jacoco.xmlReportPaths', jacocoTestReport.reports.xml.outputLocation.get().asFile
+    }
+}
+
+jacocoTestReport {
+    dependsOn test, cftlibTest
+    executionData(test, cftlibTest)
+    reports {
+        xml.required = true
+    }
+}
+
+jacocoTestCoverageVerification {
+    dependsOn jacocoTestReport
+    executionData(test, cftlibTest)
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.90
+            }
+        }
+    }
+}
+
+tasks.named('sonar') {
+    dependsOn jacocoTestReport
+}
+
+def importTarget = providers.environmentVariable('DIVSEARCH_IMPORT_ENVIRONMENT').filter { !it.isEmpty() }
+def workbookEnvironment = importTarget.orElse('dev')
+def ccdImportDir = layout.buildDirectory.dir(importTarget.map { "ccd-import/${it}" }.orElse('ccd-import'))
+
+tasks.register('packageCcdDefinition', Exec) {
+    group = 'deployment'
+    description = 'Generates and packages the target CCD definition as a workbook.'
+    dependsOn tasks.named('generateCCDConfig')
+    inputs.dir(ccd.configDir)
+    inputs.file('scripts/package-ccd-definition')
+    inputs.property('caseTypeSuffix', providers.environmentVariable('DIVSEARCH_CASE_TYPE_SUFFIX').orElse(''))
+    inputs.property('workbookEnvironment', workbookEnvironment)
+    outputs.dir(ccdImportDir)
+    environment 'DIVSEARCH_IMPORT_ENVIRONMENT', workbookEnvironment.get()
+    commandLine 'scripts/package-ccd-definition', ccdImportDir.get().asFile.absolutePath
+}
+
+tasks.register('highLevelDataSetup', JavaExec) {
+    group = 'deployment'
+    description = 'Registers the access profile and imports the generated workbook into centralised CCD.'
+    dependsOn tasks.named('packageCcdDefinition')
+    mainClass = 'uk.gov.hmcts.reform.divsearch.ccd.HighLevelDataSetupApp'
+    classpath = sourceSets.definitionImport.runtimeClasspath
+    environment 'DIVSEARCH_CCD_OUTPUT', ccdImportDir.get().asFile.absolutePath
+    jvmArgs '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED'
+}

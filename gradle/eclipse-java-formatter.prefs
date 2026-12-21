@@ -1,0 +1,33 @@
+# Match the HMCTS Checkstyle indentation, line length and wrapping conventions.
+org.eclipse.jdt.core.formatter.tabulation.char=space
+org.eclipse.jdt.core.formatter.tabulation.size=4
+org.eclipse.jdt.core.formatter.indentation.size=4
+org.eclipse.jdt.core.formatter.continuation_indentation=1
+org.eclipse.jdt.core.formatter.continuation_indentation_for_array_initializer=1
+org.eclipse.jdt.core.formatter.lineSplit=120
+org.eclipse.jdt.core.formatter.indent_switchstatements_compare_to_switch=true
+# JDT alignment values. Use one item per line when annotations wrap (48) and always for enum constants (49).
+org.eclipse.jdt.core.formatter.alignment_for_arguments_in_annotation=48
+org.eclipse.jdt.core.formatter.alignment_for_enum_constants=49
+org.eclipse.jdt.core.formatter.wrap_before_additive_operator=true
+org.eclipse.jdt.core.formatter.wrap_before_bitwise_operator=true
+org.eclipse.jdt.core.formatter.wrap_before_conditional_operator=true
+org.eclipse.jdt.core.formatter.wrap_before_logical_operator=true
+org.eclipse.jdt.core.formatter.wrap_before_multiplicative_operator=true
+org.eclipse.jdt.core.formatter.wrap_before_relational_operator=true
+org.eclipse.jdt.core.formatter.wrap_before_shift_operator=true
+org.eclipse.jdt.core.formatter.wrap_before_string_concatenation=true
+
+# Preserve existing line breaks and comment text where possible.
+org.eclipse.jdt.core.formatter.join_wrapped_lines=false
+org.eclipse.jdt.core.formatter.parentheses_positions_in_annotation=separate_lines_if_wrapped
+# JDT spells this option "delcaration".
+org.eclipse.jdt.core.formatter.parentheses_positions_in_method_delcaration=preserve_positions
+org.eclipse.jdt.core.formatter.parentheses_positions_in_method_invocation=preserve_positions
+org.eclipse.jdt.core.formatter.parentheses_positions_in_record_declaration=preserve_positions
+org.eclipse.jdt.core.formatter.keep_anonymous_type_declaration_on_one_line=one_line_if_empty
+# JDT's INDENT_PRESERVE keeps multiline SQL and other text blocks aligned as written.
+org.eclipse.jdt.core.formatter.text_block_indentation=3
+org.eclipse.jdt.core.formatter.comment.format_block_comments=false
+org.eclipse.jdt.core.formatter.comment.format_javadoc_comments=false
+org.eclipse.jdt.core.formatter.comment.format_line_comments=false

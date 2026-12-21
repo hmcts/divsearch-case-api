@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+# CFTLib 0.19 fixes its Compose project on the command line. Scope the project to the
+# checkout and label its containers with the current run so Gradle can verify ownership.
+if [ "$#" -ge 3 ] && [ "$1" = compose ] && [ "$2" = -p ] && [ "$3" = cftlib ]; then
+    shift 3
+    compose_command=${1:-}
+    set -- compose -p "$DIVSEARCH_CFTLIB_COMPOSE_PROJECT" \
+        -f docker-compose.yml -f "$(dirname "$0")/session-labels.yaml" "$@"
+    if [ "$compose_command" = up ]; then
+        "$DIVSEARCH_CFTLIB_DOCKER" "$@"
+        : > "$DIVSEARCH_CFTLIB_COMPOSE_READY"
+        exit 0
+    fi
+fi
+exec "$DIVSEARCH_CFTLIB_DOCKER" "$@"

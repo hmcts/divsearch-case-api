@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+
+suffix="${DIVSEARCH_CASE_TYPE_SUFFIX:-}"
+case "$suffix" in
+  "" ) case_type=DIV_SEARCH ;;
+  0*|*[!0-9]* ) echo "DIVSEARCH_CASE_TYPE_SUFFIX must be a positive numeric PR ID" >&2; exit 1 ;;
+  * ) case_type="DIV_SEARCH-$suffix" ;;
+esac
+
+target="${DIVSEARCH_IMPORT_ENVIRONMENT:-dev}"
+case "$target" in
+  *[!a-zA-Z0-9-]* ) echo "DIVSEARCH_IMPORT_ENVIRONMENT must contain only letters, numbers or hyphens" >&2; exit 1 ;;
+esac
+
+workbook="ccd-$case_type-$target.xlsx"
+input="$PWD/build/ccd-definition/$case_type"
+output="${1:-build/ccd-import}"
+test -f "$input/CaseType.json"
+mkdir -p "$output"
+output="$(cd "$output" && pwd)"
+
+docker run --rm \
+  --volume "$input:/tmp/ccd-input:ro" \
+  --volume "$output:/tmp/ccd-output" \
+  hmctspublic.azurecr.io/ccd/definition-processor:latest \
+  json2xlsx -D /tmp/ccd-input -o "/tmp/ccd-output/$workbook"
+
+test -s "$output/$workbook"

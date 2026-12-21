@@ -1,0 +1,160 @@
+# DA Search Case API primitives map. Paths are relative to the repository root.
+version: 1
+
+groups:
+  - id: ccd
+    name: CCD case definitions and events
+  - id: deployment
+    name: Deployment and definition import
+  - id: verification
+    name: Local and deployed verification
+
+primitives:
+  - id: ccd-case-definition
+    group: ccd
+    name: DA Search case definition
+    summary: Declares the DA Search case type, states, fields, events and access grants in the DIVORCE jurisdiction.
+    code:
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/DivSearchCcdConfiguration.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/CreatorCaseTypeGrant.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/systemupdate/event/CreateDraft.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/citizen/event/RecordCaseSearch.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/citizen/event/CancelRequest.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/citizen/event/RequestPayment.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/citizen/event/ConfirmCaseMatch.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/systemupdate/event/RecordPaymentServiceRequest.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/systemupdate/event/RecordPaymentAttempt.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/systemupdate/event/RecordPaymentFailure.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/systemupdate/event/RecordPaymentSuccess.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/systemupdate/event/SendNotification.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/CopyLinkEmail.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/CaseSearch.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/CaseSearchOutcome.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/DivSearchCaseData.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/DivSearchRole.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/DivSearchState.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/PaymentAttempt.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/PaymentData.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/access/CopyLinkEmailAccess.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/access/CreatorEventFieldAccess.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/access/PaymentRequestedReadAccess.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/access/RequesterProgressReadAccess.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/access/SuperuserReadAccess.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/access/SystemUpdateFieldAccess.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/PaymentStatus.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/Source.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/SourceCase.java
+    tests:
+      - src/test/java/uk/gov/hmcts/reform/divsearch/DivSearchDefinitionPermissionsTest.java
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/DraftCreationAndAccessTest.java
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/PaymentAndSubmissionTest.java
+    docs:
+      - docs/contributing/changing-a-ccd-event.md
+      - docs/decisions/0001-copy-request-states.md
+
+  - id: create-request-callback
+    group: ccd
+    name: Create request callback
+    summary: Validates the forwarded IDAM token and authenticates the calling CCD service before returning the callback marker.
+    code:
+      - src/main/java/uk/gov/hmcts/reform/divsearch/web/WebMvcConfig.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/web/IdamAuthenticationInterceptor.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/web/ServiceAuthenticationInterceptor.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/DivSearchApplication.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/systemupdate/event/CreateDraft.java
+    tests:
+      - src/test/java/uk/gov/hmcts/reform/divsearch/CcdCallbackHttpTest.java
+      - src/functionalTest/java/uk/gov/hmcts/reform/divsearch/FunctionalApiTest.java
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/DraftCreationAndAccessTest.java
+    docs:
+      - docs/architecture.md
+      - docs/testing.md
+
+  - id: draft-creation-and-assignment
+    group: ccd
+    name: Draft creation, requester assignment and recovery
+    summary: Creates and assigns a draft in CCD and uses the requester’s identity for CCD discovery, reads and citizen events.
+    code:
+      - src/main/java/uk/gov/hmcts/reform/divsearch/web/DraftController.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/draft/DraftCreationService.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/draft/ActiveDraftDiscovery.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/draft/DraftActions.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/draft/CcdDraftGateway.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/draft/DraftStatus.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/lookup/SourceCaseLookup.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/lookup/SyntheticCaseLookup.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/model/CaseSearchRequest.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/CcdApi.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/idam/IdamService.java
+      - src/main/java/uk/gov/hmcts/reform/divsearch/config/AuthConfiguration.java
+    tests:
+      - src/test/java/uk/gov/hmcts/reform/divsearch/DraftEndpointTest.java
+      - src/test/java/uk/gov/hmcts/reform/divsearch/draft/DraftCreationServiceTest.java
+      - src/test/java/uk/gov/hmcts/reform/divsearch/draft/ActiveDraftDiscoveryTest.java
+      - src/test/java/uk/gov/hmcts/reform/divsearch/draft/DraftActionsTest.java
+      - src/test/java/uk/gov/hmcts/reform/divsearch/idam/IdamServiceTest.java
+      - src/test/java/uk/gov/hmcts/reform/divsearch/config/AuthConfigurationTest.java
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/DraftCreationAndAccessTest.java
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/DraftJourneyTest.java
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/ActiveDraftRecoveryTest.java
+    docs:
+      - docs/architecture.md
+      - docs/deployment.md
+
+  - id: local-payment-and-notification
+    group: verification
+    name: Local payment and notification
+    summary: Exercises CCD payment and completion events using synthetic data and the local document store.
+    code:
+      - src/cftlib/java/uk/gov/hmcts/reform/divsearch/web/LocalPaymentController.java
+      - src/cftlib/java/uk/gov/hmcts/reform/divsearch/draft/LocalPaymentSimulation.java
+      - src/cftlib/java/uk/gov/hmcts/reform/divsearch/draft/LocalCopyStore.java
+    tests:
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/LocalPaymentSimulationTest.java
+    docs:
+      - docs/local-development.md
+      - docs/testing.md
+
+  - id: preview-case-type
+    group: deployment
+    name: PR preview case isolation
+    summary: Uses a PR-suffixed case type and a release-specific callback URL, then cleans up the suffixed type at Helm teardown.
+    code:
+      - src/main/java/uk/gov/hmcts/reform/divsearch/ccd/DivSearchDefinition.java
+      - charts/divsearch-case-api/values.preview.template.yaml
+      - Jenkinsfile_CNP
+    tests:
+      - src/functionalTest/java/uk/gov/hmcts/reform/divsearch/FunctionalApiTest.java
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/DraftCreationAndAccessTest.java
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/PaymentAndSubmissionTest.java
+    docs:
+      - docs/configuration.md
+      - docs/deployment.md
+
+  - id: ccd-definition-import
+    group: deployment
+    name: CCD definition import
+    summary: Packages the generated definition, registers the CCD access profiles and imports the workbook for an approved target.
+    code:
+      - Jenkinsfile_CNP
+      - build.gradle
+      - scripts/package-ccd-definition
+      - src/definitionImport/java/uk/gov/hmcts/reform/divsearch/ccd/HighLevelDataSetupApp.java
+    tests: []
+    docs:
+      - docs/deployment.md
+      - docs/testing.md
+
+  - id: local-ccd-verification
+    group: verification
+    name: Local centralised CCD verification
+    summary: Runs CFTLib, imports the active definition and uses synthetic identities to verify case creation, assignment and access.
+    code:
+      - build.gradle
+      - src/cftlib/java/uk/gov/hmcts/reform/divsearch/LocalCcdConfiguration.java
+    tests:
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/DraftCreationAndAccessTest.java
+      - src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/PaymentAndSubmissionTest.java
+    docs:
+      - docs/local-development.md
+      - docs/testing.md

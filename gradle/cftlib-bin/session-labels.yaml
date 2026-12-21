@@ -1,0 +1,11 @@
+x-session-labels: &session-labels
+  labels:
+    uk.gov.hmcts.divsearch.cftlib.run: ${DIVSEARCH_CFTLIB_RUN:?A DA Search CFTLib run is required}
+
+services:
+  shared-database-pg: *session-labels
+  ccd-elasticsearch: *session-labels
+  xui-manage-cases: *session-labels
+  xui-manage-org: *session-labels
+  servicebus: *session-labels
+  servicebus-sql: *session-labels

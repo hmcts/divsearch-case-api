@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: divsearch-case-api
+  config:
+    import: optional:configtree:/mnt/secrets/divsearch/
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+
+server:
+  port: 4013
+  shutdown: graceful
+
+springdoc:
+  packages-to-scan: uk.gov.hmcts.reform.divsearch.web,uk.gov.hmcts.ccd.sdk.runtime
+  paths-to-match: /drafts,/drafts/**,/callbacks/**
+  swagger-ui:
+    disable-swagger-default-url: true
+
+divsearch:
+  case-type-suffix: ${DIVSEARCH_CASE_TYPE_SUFFIX:}
+  callback-url: ${DIVSEARCH_CALLBACK_URL:http://localhost:4013}
+  frontend-s2s-service: ${DIVSEARCH_FRONTEND_S2S_SERVICE:divsearch_frontend}
+  synthetic-lookup-error-reference: ${DIVSEARCH_SYNTHETIC_LOOKUP_ERROR_REFERENCE:}
+  ccd:
+    url: ${DIVSEARCH_CCD_DATA_STORE_URL:http://localhost:4452/data}
+
+core_case_data:
+  api:
+    url: ${divsearch.ccd.url}
+
+idam:
+  api:
+    url: ${DIVSEARCH_IDAM_URL:${IDAM_API_URL:http://localhost:5062}}
+  client:
+    id: ${IDAM_CLIENT_ID:divsearch}
+    secret: ${IDAM_CLIENT_SECRET:local-divsearch-client-secret}
+  systemupdate:
+    username: ${IDAM_SYSTEM_UPDATE_USERNAME:dummysystemupdate@example.test}
+    password: ${IDAM_SYSTEM_UPDATE_PASSWORD:dummy}
+  s2s-auth:
+    url: ${DIVSEARCH_S2S_URL:${S2S_URL:http://localhost:8489}}
+    microservice: ${DIVSEARCH_S2S_MICROSERVICE:divsearch_case_api}
+    secret: ${S2S_SECRET:AAAAAAAAAAAAAAAA}
+
+s2s-authorised:
+  services: ${S2S_AUTHORISED_SERVICES:ccd_data}
+
+management:
+  health:
+    serviceAuth:
+      enabled: false
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health,info,prometheus

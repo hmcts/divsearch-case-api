@@ -1,0 +1,14 @@
+/.gradle/
+/build/
+/out/
+/.idea/
+/.vscode/
+/.env
+/.env.local
+/.local-env
+/.aat-env
+*.iml
+.DS_Store
+/charts/*/charts/
+/charts/*/values.aat.yaml
+/charts/*/values.preview.yaml

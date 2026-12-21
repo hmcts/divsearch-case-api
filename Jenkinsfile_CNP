@@ -1,0 +1,74 @@
+#!groovy
+
+@Library("Infrastructure@2.16.0")
+
+import uk.gov.hmcts.contino.Environment
+import uk.gov.hmcts.contino.GradleBuilder
+import uk.gov.hmcts.contino.ProjectBranch
+import uk.gov.hmcts.pipeline.EnvironmentApprovals
+
+def product = "divsearch"
+def component = "case-api"
+def builder = new GradleBuilder(this, product)
+def environments = new Environment(env)
+def branch = new ProjectBranch(env.BRANCH_NAME)
+
+withPipeline("java", product, component) {
+  def pipeline = delegate
+  disableLegacyDeployment()
+  enableAksStagingDeployment()
+  disableSmokeTestSecrets()
+  overrideVaultEnvironments([(environments.previewName): environments.nonProdName])
+
+  if (branch.isPR()) {
+    if (!(env.CHANGE_ID ==~ /[1-9][0-9]*/)) {
+      error 'A numeric CHANGE_ID is required for the DA Search preview case type'
+    }
+    env.DIVSEARCH_CASE_TYPE_SUFFIX = env.CHANGE_ID
+  } else {
+    env.DIVSEARCH_CASE_TYPE_SUFFIX = ""
+  }
+
+  afterSuccess('checkout') {
+    def autoDeployTargets = [demo: environments.demoName, perftest: environments.perftestName, ithc: environments.ithcName]
+    def importTarget = branch.isPR() || branch.isMaster()
+      ? environments.nonProdName : autoDeployTargets[env.BRANCH_NAME]
+    if (importTarget) {
+      def approvals = new EnvironmentApprovals(this)
+      def targetApproved = approvals.isApproved(importTarget, env.GIT_URL)
+      def previewApproved = !branch.isPR() || approvals.isApproved(environments.previewName, env.GIT_URL)
+      if (targetApproved && previewApproved) {
+        def skipProd = !branch.isMaster() || !approvals.isApproved(environments.prodName, env.GIT_URL)
+        pipeline.enableHighLevelDataSetup(product, skipProd)
+      } else {
+        echo "Skipping DA Search CCD import because deployment approval is missing for this build"
+      }
+    }
+  }
+
+  before('highleveldatasetup') {
+    def target = env.DEPLOYMENT_ENVIRONMENT
+    if (!target) {
+      error 'DEPLOYMENT_ENVIRONMENT is required for the DA Search CCD import'
+    }
+    env.DIVSEARCH_IMPORT_ENVIRONMENT = target
+    if (branch.isPR()) {
+      if (target != environments.previewName || !env.AKS_TEST_URL) {
+        error 'DA Search preview import requires the deployed PR preview URL'
+      }
+      env.DIVSEARCH_CALLBACK_URL = env.AKS_TEST_URL
+      def sharedCcd = environments.nonProdName
+      env.DEFINITION_STORE_URL_BASE = "http://ccd-definition-store-api-${sharedCcd}.service.core-compute-${sharedCcd}.internal"
+    } else {
+      def overrideName = "DIVSEARCH_CALLBACK_URL_${target.toUpperCase(Locale.ROOT).replace('-', '_')}"
+      env.DIVSEARCH_CALLBACK_URL = env[overrideName] ?:
+        "http://divsearch-case-api-${target}.service.core-compute-${target}.internal"
+    }
+  }
+
+  afterSuccess('highleveldatasetup') {
+    def caseType = branch.isPR() ? "DIV_SEARCH-${env.DIVSEARCH_CASE_TYPE_SUFFIX}" : 'DIV_SEARCH'
+    def target = env.DIVSEARCH_IMPORT_ENVIRONMENT
+    archiveArtifacts artifacts: "build/ccd-import/${target}/ccd-${caseType}-${target}.xlsx", fingerprint: true
+  }
+}

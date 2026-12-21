@@ -1,0 +1,398 @@
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
+import static java.nio.file.StandardOpenOption.CREATE
+import static java.nio.file.StandardOpenOption.WRITE
+
+abstract class DivSearchCftlibSession implements BuildService<BuildServiceParameters.None>, AutoCloseable {
+    protected static final String LAUNCHER = 'uk.gov.hmcts.rse.ccd.lib.LibRunner'
+    protected static final String RUN_PROPERTY = 'divsearch.cftlib.run'
+    protected static final String RUN_LABEL = 'uk.gov.hmcts.divsearch.cftlib.run'
+    protected static final String COMPOSE_LABEL = 'com.docker.compose.project'
+    protected static final Set<String> DOCKER_LISTENERS = ['docker-proxy', 'com.docker.backend', 'rootlesskit'] as Set
+    protected static final Duration SHUTDOWN_TIMEOUT = Duration.ofSeconds(60)
+
+    protected FileChannel sessionFile
+    protected FileLock sessionLock
+    protected String composeProject
+    protected Path composeReady
+    protected String run
+    protected String docker
+    protected String lsof
+    protected String dockerEngine
+    protected boolean dockerMode
+    protected Map<String, String> dockerEnvironment
+
+    void start(JavaExec task, File checkout, File dockerShim) {
+        def lockDirectory = Files.createDirectories(
+            // The previous checkout uses the same fixed ports. Share its launch and session locks.
+            Path.of(System.getProperty('user.home'), '.gradle', 'dasearch-cftlib')
+        )
+        def ownerFile = lockDirectory.resolve('owner.properties')
+        Map environment = task.environment
+        int apiPort = (task.systemProperties['server.port'] ?: port(environment, 'SERVER_PORT', 4013)).toString().toInteger()
+        dockerMode = setting(environment, 'RSE_LIB_DEPENDENCY_MODE', task.dependencyMode.name().toLowerCase(Locale.ROOT)) == 'docker'
+        Set<Integer> ports = requiredPorts(task, apiPort)
+        String path = environment['PATH']?.toString() ?: ''
+        lsof = executable(path, 'lsof')
+        if (!lsof) {
+            throw new GradleException('DA Search CFTLib port checks require lsof on PATH.')
+        }
+        docker = executable(path, 'docker')
+        // Use the same Docker context and TLS settings as the runner and its Compose subprocess.
+        dockerEnvironment = environment.findAll { key, value -> key.startsWith('DOCKER_') && value != null }
+            .collectEntries { key, value -> [(key): value.toString()] }
+        composeProject = 'divsearch-cftlib-' + MessageDigest.getInstance('SHA-256')
+            .digest(checkout.path.getBytes('UTF-8')).encodeHex().toString().take(20)
+
+        FileChannel.open(lockDirectory.resolve('launch.lock'), CREATE, WRITE).withCloseable { launchFile ->
+            def launchLock = tryLock(launchFile)
+            if (launchLock == null) {
+                throw occupied('Another DA Search CFTLib launch is checking the ports', processListeners(ports))
+            }
+            launchLock.withCloseable {
+                sessionFile = FileChannel.open(lockDirectory.resolve('session.lock'), CREATE, WRITE)
+                sessionLock = tryLock(sessionFile)
+                dockerEngine = findDockerEngine(ports)
+                if (sessionLock == null) {
+                    handOver(task.name, checkout, ownerFile, ports)
+                }
+                def conflicts = portOwners(ports)
+                if (conflicts) {
+                    throw occupied('DA Search CFTLib cannot start while its ports are in use', conflicts)
+                }
+                if (dockerMode && runningContainers(labelFilter(COMPOSE_LABEL, composeProject))) {
+                    throw new GradleException("DA Search CFTLib found running containers in Docker project ${composeProject}. "
+                        + 'Stop them through their original launcher.')
+                }
+
+                def session = UUID.randomUUID().toString()
+                def owner = new Properties()
+                owner.setProperty('checkout', checkout.path)
+                owner.setProperty('task', task.name)
+                owner.setProperty('daemon', ProcessHandle.current().pid().toString())
+                owner.setProperty('run', session)
+                owner.setProperty('apiPort', apiPort.toString())
+                owner.setProperty('ports', ports.join(','))
+                owner.setProperty('dockerEngine', dockerMode ? dockerEngine : '')
+                Files.newOutputStream(ownerFile).withCloseable { owner.store(it, null) }
+                task.systemProperty(RUN_PROPERTY, session)
+                if (dockerMode) {
+                    composeReady = ownerFile.resolveSibling("compose-${session}.ready".toString())
+                    task.environment('DIVSEARCH_CFTLIB_DOCKER', docker)
+                    task.environment('DIVSEARCH_CFTLIB_COMPOSE_PROJECT', composeProject)
+                    task.environment('DIVSEARCH_CFTLIB_RUN', session)
+                    task.environment('DIVSEARCH_CFTLIB_COMPOSE_READY', composeReady.toString())
+                    task.environment('PATH', dockerShim.path + File.pathSeparator + path)
+                }
+                run = session
+            }
+        }
+    }
+
+    protected String findDockerEngine(Set<Integer> ports) {
+        try {
+            if (docker) {
+                def engine = dockerCommand(['info', '--format', '{{.ID}}'])
+                if (engine) {
+                    return engine
+                }
+            }
+            if (dockerMode) {
+                throw new GradleException('Could not identify the Docker engine. Check that Docker is running and on PATH.')
+            }
+            null
+        } catch (GradleException failure) {
+            if (dockerMode) {
+                def listeners = portOwners(ports)
+                if (listeners) {
+                    throw occupied('DA Search CFTLib cannot start while its ports are in use', listeners)
+                }
+                throw failure
+            }
+            null
+        }
+    }
+
+    protected void handOver(String task, File checkout, Path ownerFile, Set<Integer> nextPorts) {
+        def owner = new Properties()
+        if (Files.isRegularFile(ownerFile)) {
+            try {
+                Files.newInputStream(ownerFile).withCloseable { owner.load(it) }
+            } catch (IOException | IllegalArgumentException ignored) {
+                throw occupied('Could not read the active DA Search CFTLib session record', portOwners(nextPorts))
+            }
+        }
+        if (task != 'cftlibTest' || owner['task'] != 'bootWithCCD' || owner['checkout'] != checkout.path) {
+            def description = owner['task'] && owner['checkout'] ? "${owner['task']} in ${owner['checkout']}" : 'unknown'
+            throw occupied("Another DA Search CFTLib session is active (${description})", portOwners(nextPorts))
+        }
+        if (owner['dockerEngine'] && owner['dockerEngine'] != dockerEngine) {
+            throw occupied('Could not verify bootWithCCD on the current Docker engine', portOwners(nextPorts))
+        }
+
+        Set<Integer> ports = new LinkedHashSet<>(nextPorts)
+        def oldPorts = owner['ports']?.tokenize(',')
+        if (!(owner['apiPort'] ==~ /[0-9]+/) || !oldPorts || !oldPorts.every { it ==~ /[0-9]+/ }) {
+            throw occupied('Could not verify the ports for the active bootWithCCD session', portOwners(ports))
+        }
+        ports.addAll(oldPorts.collect { it.toInteger() })
+        def runner = findRunner(owner)
+        def listeners = portOwners(ports)
+        if (runner == null || !listeners.any { it.port == owner['apiPort'].toInteger() && it.pid == runner.pid() }) {
+            throw occupied("Could not verify a running bootWithCCD session in ${checkout}", listeners)
+        }
+        if (owner['dockerEngine'] && !Files.isRegularFile(ownerFile.resolveSibling("compose-${owner['run']}.ready".toString()))) {
+            throw occupied('bootWithCCD is still starting its Docker dependencies', listeners)
+        }
+        def processIds = runner.descendants().withCloseable { children -> children.map { it.pid() }.toList().toSet() }
+        processIds.add(runner.pid())
+        if (listeners.any {
+            it.container
+                ? it.project != composeProject || it.run != owner['run'] || !owner['dockerEngine']
+                : !processIds.contains(it.pid)
+        }) {
+            throw occupied('DA Search CFTLib handover found a port owned outside this bootWithCCD session', listeners)
+        }
+
+        println "Stopping bootWithCCD for ${checkout} (PID ${runner.pid()}) before starting cftlibTest."
+        if (!runner.destroy() && runner.isAlive()) {
+            throw occupied('Could not signal the verified DA Search CFTLib process', listeners)
+        }
+        long deadline = System.nanoTime() + SHUTDOWN_TIMEOUT.toNanos()
+        while (sessionLock == null && System.nanoTime() < deadline) {
+            Thread.sleep(200)
+            sessionLock = tryLock(sessionFile)
+        }
+        if (sessionLock == null) {
+            throw occupied('Timed out waiting for bootWithCCD to shut down', portOwners(ports))
+        }
+        def remaining = portOwners(ports)
+        while (remaining && System.nanoTime() < deadline) {
+            Thread.sleep(200)
+            remaining = portOwners(ports)
+        }
+        if (remaining) {
+            throw occupied('DA Search CFTLib ports did not clear after bootWithCCD stopped', remaining)
+        }
+    }
+
+    protected static ProcessHandle findRunner(Properties owner) {
+        if (!(owner['daemon'] ==~ /[0-9]+/) || !(owner['run'] ==~ /[a-f0-9-]{36}/)) {
+            return null
+        }
+        def daemon = ProcessHandle.of(owner['daemon'].toLong()).orElse(null)
+        if (daemon == null) {
+            return null
+        }
+        String marker = "-D${RUN_PROPERTY}=${owner['run']}"
+        def matches = daemon.children().withCloseable { children ->
+            children.filter { child ->
+                def args = child.info().arguments().orElse([] as String[]).toList()
+                args.contains(marker) && args.contains(LAUNCHER)
+            }.toList()
+        }
+        matches.size() == 1 ? matches.first() : null
+    }
+
+    protected List<Map> portOwners(Set<Integer> ports) {
+        def listeners = processListeners(ports)
+        def containers = dockerEngine ? containerPorts().findAll { ports.contains(it.port) } : []
+        listeners.removeAll { listener ->
+            DOCKER_LISTENERS.contains(listener.name) && containers.any { it.port == listener.port }
+        }
+        listeners.addAll(containers)
+        ports.findAll { port -> !listeners.any { it.port == port } && !canBind(port) }.each { port ->
+            listeners << [port: port, name: 'unidentified listener']
+        }
+        listeners.unique().sort { it.port }
+    }
+
+    protected List<Map> processListeners(Set<Integer> ports) {
+        def selectors = ports.sort().collect { "-iTCP:${it}".toString() }
+        def output = command([lsof, '-nP', '-Fpcn', '-a', '-sTCP:LISTEN'] + selectors, [0, 1])
+        def listeners = []
+        Long pid = null
+        String name = null
+        output.eachLine { line ->
+            if (line.startsWith('p')) {
+                pid = line.substring(1).toLong()
+                name = null
+            } else if (line.startsWith('c')) {
+                name = line.substring(1)
+            } else if (line ==~ /n.*:[0-9]+/) {
+                listeners << [port: line.substring(line.lastIndexOf(':') + 1).toInteger(), pid: pid, name: name]
+            }
+        }
+        listeners
+    }
+
+    protected List<Map> containerPorts() {
+        def ids = runningContainers([])
+        if (!ids) {
+            return []
+        }
+        def format = '{{if .State.Running}}{{.Name}}|{{index .Config.Labels "' + COMPOSE_LABEL + '"}}|' +
+            '{{index .Config.Labels "' + RUN_LABEL + '"}}|' +
+            '{{range $port, $bindings := .NetworkSettings.Ports}}{{if eq (index (split $port "/") 1) "tcp"}}' +
+            '{{range $bindings}}{{.HostPort}} {{end}}{{end}}{{end}}{{end}}'
+        dockerCommand(['inspect', '--format', format] + ids).readLines().findAll { it }.collectMany { line ->
+            def fields = line.split('\\|', -1)
+            fields[3].tokenize().collect { port ->
+                [port: port.toInteger(), name: fields[0].substring(1), container: true, project: fields[1], run: fields[2]]
+            }
+        }
+    }
+
+    protected List<String> runningContainers(List<String> filters) {
+        dockerCommand(['ps', '-q'] + filters).readLines()
+    }
+
+    protected static List<String> labelFilter(String label, String value) {
+        ['--filter', "label=${label}=${value}".toString()]
+    }
+
+    protected String dockerCommand(List<String> args) {
+        command([docker] + args, [0], dockerEnvironment)
+    }
+
+    protected static boolean canBind(int port) {
+        try {
+            new ServerSocket().withCloseable { socket ->
+                socket.reuseAddress = true
+                socket.bind(new InetSocketAddress(port))
+            }
+            true
+        } catch (BindException ignored) {
+            false
+        }
+    }
+
+    protected Set<Integer> requiredPorts(JavaExec task, int apiPort) {
+        Map environment = task.environment
+        def features = task.resolvedFeatures*.name()
+        // DA Search, CCD Definition Store, Data Store, User Profile, AAC, local IDAM and WA Task Management.
+        Set<Integer> ports = [apiPort, 4451, 4452, 4453, 4454, 5062, 8087] as Set
+        ports.addAll([port(environment, 'PORT', 4096), port(environment, 'PORT', 4455),
+            port(environment, 'RSE_LIB_S2S_PORT', 8489), port(environment, 'DOC_ASSEMBLY_SERVER_PORT', 8080)])
+        if (dockerMode || setting(environment, 'RSE_LIB_DB', 'embedded') != 'external') {
+            ports << port(environment, 'RSE_LIB_DB_PORT', 6432)
+        }
+        if (dockerMode) {
+            ports << 9200
+        } else if (setting(environment, 'RSE_LIB_ES', 'stub') == 'stub') {
+            def url = URI.create(setting(environment, 'SEARCH_ELASTIC_HOSTS', 'http://localhost:9200')
+                .split(',')[0].trim())
+            ports << (url.port == -1 ? 9200 : url.port)
+        }
+        def manageCasesDefault = dockerMode ? 'docker' : task.name == 'bootWithCCD' ? 'process' : 'off'
+        if (setting(environment, 'RSE_LIB_XUI', manageCasesDefault) != 'off') {
+            ports << port(environment, 'XUI_PORT', 3000)
+        }
+        if (setting(environment, 'RSE_LIB_XUI_MO', dockerMode ? 'docker' : 'off') != 'off') {
+            ports << port(environment, 'XUI_MO_PORT', 3001)
+        }
+        if ('camunda' in features) {
+            ports << port(environment, 'CAMUNDA_PORT', 8999)
+        }
+        if ('wa' in features) {
+            ports.addAll([8077, 8088, 8099])
+        }
+        if ('hmc' in features) {
+            ports.addAll([4558, 4559, 4561])
+        }
+        if ('servicebus' in features && dockerMode) {
+            ports.addAll([5672, port(environment, 'SERVICEBUS_HTTP_PORT', 5300)])
+        }
+        ports.remove(0)
+        ports
+    }
+
+    protected static String setting(Map environment, String name, String fallback) {
+        environment[name]?.toString()?.trim() ?: fallback
+    }
+
+    protected static int port(Map environment, String name, int fallback) {
+        setting(environment, name, fallback.toString()).toInteger()
+    }
+
+    protected static String executable(String path, String name) {
+        path.tokenize(File.pathSeparator).collect { new File(it, name) }.find { it.isFile() && it.canExecute() }
+            ?.absolutePath
+    }
+
+    protected static FileLock tryLock(FileChannel channel) {
+        try {
+            channel.tryLock()
+        } catch (OverlappingFileLockException ignored) {
+            null
+        }
+    }
+
+    protected static String command(List<String> args, List<Integer> accepted, Map<String, String> environment = [:]) {
+        def builder = new ProcessBuilder(args)
+        builder.environment().putAll(environment)
+        def process = builder.start()
+        def output = new ByteArrayOutputStream()
+        def errors = new ByteArrayOutputStream()
+        def stdout = Thread.start { process.inputStream.transferTo(output) }
+        def stderr = Thread.start { process.errorStream.transferTo(errors) }
+        if (!process.waitFor(20, TimeUnit.SECONDS)) {
+            process.destroyForcibly()
+            throw new GradleException("Timed out running ${args.first()} ${args[1]}.")
+        }
+        stdout.join()
+        stderr.join()
+        if (!accepted.contains(process.exitValue())) {
+            throw new GradleException("Could not run ${args.first()} ${args[1]}: ${errors.toString().trim()}")
+        }
+        output.toString().trim()
+    }
+
+    protected static GradleException occupied(String message, List<Map> owners) {
+        def details = owners.collect { owner ->
+            def identity = owner.pid ? " (PID ${owner.pid})" : owner.project ? " (Docker project ${owner.project})" : ''
+            "  TCP ${owner.port}: ${owner.name}${identity}"
+        }.join('\n')
+        new GradleException(details ? "${message}. Occupied ports:\n${details}" : "${message}. No listening ports detected yet.")
+    }
+
+    @Override
+    void close() {
+        try {
+            if (run && dockerMode) {
+                def ids = runningContainers(labelFilter(COMPOSE_LABEL, composeProject) + labelFilter(RUN_LABEL, run))
+                if (ids) {
+                    dockerCommand(['stop', '--time', '10'] + ids)
+                }
+            }
+        } finally {
+            try {
+                if (composeReady) {
+                    Files.deleteIfExists(composeReady)
+                }
+            } finally {
+                sessionLock?.close()
+                sessionFile?.close()
+            }
+        }
+    }
+}
+
+['bootWithCCD', 'cftlibTest'].each { taskName ->
+    def session = gradle.sharedServices.registerIfAbsent("divSearchCftlibSession-${taskName}", DivSearchCftlibSession) {}
+    def checkout = layout.projectDirectory.asFile.canonicalFile
+    def dockerShim = layout.projectDirectory.dir('gradle/cftlib-bin').asFile
+    tasks.named(taskName) {
+        usesService(session)
+        doFirst { task -> session.get().start(task, checkout, dockerShim) }
+    }
+}

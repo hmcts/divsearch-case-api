@@ -1,0 +1,6 @@
+**
+!build/
+!build/libs/
+!build/libs/divsearch-case-api.jar
+!lib/
+!lib/applicationinsights.json
