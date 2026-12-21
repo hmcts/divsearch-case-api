@@ -19,18 +19,8 @@ application {
     mainClass = 'uk.gov.hmcts.reform.divsearch.DivSearchApplication'
 }
 
-springBoot {
-    buildInfo {
-        excludes = ['time']
-    }
-}
-
 tasks.named('bootJar') {
     archiveFileName = 'divsearch-case-api.jar'
-}
-
-tasks.named('jackson2CompatibilityGuard') {
-    dependsOn tasks.named('bootBuildInfo')
 }
 
 java {
