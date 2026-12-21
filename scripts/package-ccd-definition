@@ -23,7 +23,7 @@ output="$(cd "$output" && pwd)"
 docker run --rm \
   --volume "$input:/tmp/ccd-input:ro" \
   --volume "$output:/tmp/ccd-output" \
-  hmctspublic.azurecr.io/ccd/definition-processor:latest \
+  hmctsprod.azurecr.io/ccd/definition-processor:latest \
   json2xlsx -D /tmp/ccd-input -o "/tmp/ccd-output/$workbook"
 
 test -s "$output/$workbook"
