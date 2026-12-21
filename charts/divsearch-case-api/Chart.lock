@@ -1,9 +1,0 @@
-dependencies:
-- name: java
-  repository: oci://hmctsprod.azurecr.io/helm
-  version: 6.1.2
-- name: ccd-def-cleanup
-  repository: oci://hmctsprod.azurecr.io/helm
-  version: 9.0.5
-digest: sha256:a98715c258d4d9019068c0d744d82913d79ad38d51b3e7ea676404c6dd75aefb
-generated: "2026-12-21T17:48:51.872Z"
