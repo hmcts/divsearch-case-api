@@ -52,6 +52,10 @@ repositories {
     }
 }
 
+dependencyCheck {
+    suppressionFile = 'config/owasp/suppressions.xml'
+}
+
 sourceSets {
     definitionImport
     functionalTest
