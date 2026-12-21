@@ -17,12 +17,12 @@ import static uk.gov.hmcts.reform.divsearch.ccd.DivSearchCcdConfiguration.JURISD
 
 @Component
 public class LocalCcdConfiguration implements CFTLibConfigurer {
-    static final String SUPERUSER_EMAIL = "dasearch-caseworker@example.com";
-    static final String SYSTEM_UPDATE_EMAIL = "dasearch-workflow@example.com";
-    static final String REQUESTER_EMAIL = "dasearch-requester@example.com";
-    static final String OTHER_REQUESTER_EMAIL = "dasearch-other-requester@example.com";
-    static final String CITIZEN_EMAIL = "dasearch-citizen@example.com";
-    static final String OTHER_CITIZEN_EMAIL = "dasearch-other-citizen@example.com";
+    static final String SUPERUSER_EMAIL = "divsearch-caseworker@example.com";
+    static final String SYSTEM_UPDATE_EMAIL = "divsearch-workflow@example.com";
+    static final String REQUESTER_EMAIL = "divsearch-requester@example.com";
+    static final String OTHER_REQUESTER_EMAIL = "divsearch-other-requester@example.com";
+    static final String CITIZEN_EMAIL = "divsearch-citizen@example.com";
+    static final String OTHER_CITIZEN_EMAIL = "divsearch-other-citizen@example.com";
 
     private final CCDDefinitionGenerator generator;
     private final File definitions;

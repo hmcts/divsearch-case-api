@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "s2s-authorised.services=ccd_data,divsearch_frontend,dasearch_frontend"
+    properties = "s2s-authorised.services=ccd_data,divsearch_frontend"
 )
 @Import(DivSearchHttpTest.ErrorTestController.class)
 abstract class DivSearchHttpTest {

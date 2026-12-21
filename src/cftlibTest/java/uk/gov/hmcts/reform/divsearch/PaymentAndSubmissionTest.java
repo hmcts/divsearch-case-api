@@ -37,7 +37,7 @@ class PaymentAndSubmissionTest extends DivSearchCftlibTest {
     @Test
     void completesOnlyWithVerifiedPaymentAStoredCopyAndARecordedSend() throws Exception {
         String systemUpdateToken = signIn(SYSTEM_UPDATE_EMAIL, DivSearchDefinition.SYSTEM_UPDATE_ACCESS_PROFILE);
-        var requester = createCitizen("dasearch-submitted-discovery@example.com");
+        var requester = createCitizen("divsearch-submitted-discovery@example.com");
         final String caseType = DivSearchDefinition.caseTypeId(System.getenv("DIVSEARCH_CASE_TYPE_SUFFIX"));
         HttpRequest draft = HttpRequest.newBuilder(URI.create("http://localhost:4013/drafts"))
             .header("Authorization", "Bearer " + requester.token())
@@ -121,7 +121,7 @@ class PaymentAndSubmissionTest extends DivSearchCftlibTest {
             422);
         assertThat(missingSend.toString()).contains("A recorded copy-link send is required");
         assertAwaitingPayment(readCase(casePath, systemUpdateToken), "success");
-        var sendRecord = Map.of("sentTo", "dasearch-submitted-discovery@example.com", "sentAt", "2026-01-01T12:00:00");
+        var sendRecord = Map.of("sentTo", "divsearch-submitted-discovery@example.com", "sentAt", "2026-01-01T12:00:00");
         submitEvent(casePath, SEND_NOTIFICATION, systemUpdateToken,
             Map.of("copyDocument", copy, "copyLinkEmail", sendRecord, "paymentAttempts", List.of()), 404);
         assertThat(readCase(casePath, systemUpdateToken).path("data").path("paymentAttempts")).isEqualTo(paidHistory);
