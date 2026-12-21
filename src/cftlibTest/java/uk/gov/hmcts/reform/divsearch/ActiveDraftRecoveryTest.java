@@ -15,7 +15,7 @@ import static uk.gov.hmcts.reform.divsearch.citizen.event.RequestPayment.REQUEST
 class ActiveDraftRecoveryTest extends DivSearchCftlibTest {
     @Test
     void discoversOnlyTheRequestersActiveCasesAndRestoresCurrentProgress() throws Exception {
-        String email = "dasearch-recovery-owner@example.com";
+        String email = "divsearch-recovery-owner@example.com";
         var owner = createCitizen(email);
         assertNoActiveDraft(owner.token());
         String reference = createDraft(owner.token());
@@ -31,7 +31,7 @@ class ActiveDraftRecoveryTest extends DivSearchCftlibTest {
         assertThat(draft.path("latestSearch").path("sourceCase")).isEqualTo(json.valueToTree(MATCHED_SOURCE));
         assertThat(draft.path("canCancel").asBoolean()).isTrue();
         assertThat(draft.path("canStartPayment").asBoolean()).isFalse();
-        var other = createCitizen("dasearch-recovery-other@example.com");
+        var other = createCitizen("divsearch-recovery-other@example.com");
         assertNoActiveDraft(other.token());
 
         String otherReference = createDraft(other.token());
@@ -56,7 +56,7 @@ class ActiveDraftRecoveryTest extends DivSearchCftlibTest {
 
     @Test
     void recoversTheMostRecentlyModifiedActiveDraftAndExcludesCancelledRequests() throws Exception {
-        var citizen = createCitizen("dasearch-recovery-latest@example.com");
+        var citizen = createCitizen("divsearch-recovery-latest@example.com");
         String first = createDraft(citizen.token());
         awaitActiveDraft(citizen.token(), "/caseReference", first);
         String second = createDraft(citizen.token());

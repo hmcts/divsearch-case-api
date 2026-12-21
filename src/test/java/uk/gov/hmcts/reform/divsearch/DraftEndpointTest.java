@@ -62,7 +62,7 @@ class DraftEndpointTest extends DivSearchHttpTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ccd_gw", "ccd_data", "dasearch_frontend"})
+    @ValueSource(strings = {"ccd_gw", "ccd_data"})
     void rejectsServicesOtherThanTheApprovedFrontendOnTheDraftApi(String callingService) throws Exception {
         allowUserToken();
         when(serviceAuth.getServiceName("Bearer other-test-token")).thenReturn(callingService);

@@ -25,8 +25,8 @@ class LocalPaymentSimulationTest extends DivSearchCftlibTest {
 
     @Test
     void recordsPaymentAndNotificationAndOnlyAcknowledgesReplayForTheSameRequester() throws Exception {
-        var requester = createCitizen("dasearch-completion@example.com");
-        var other = createCitizen("dasearch-foreign-completion@example.com");
+        var requester = createCitizen("divsearch-completion@example.com");
+        var other = createCitizen("divsearch-foreign-completion@example.com");
         var systemUpdateUser = signInIdentity(SYSTEM_UPDATE_EMAIL, DivSearchDefinition.SYSTEM_UPDATE_ACCESS_PROFILE);
         var systemUpdateToken = systemUpdateUser.token();
         String casePath = createAssignedDraft(systemUpdateToken, CASE_TYPE, requester);
@@ -51,7 +51,7 @@ class LocalPaymentSimulationTest extends DivSearchCftlibTest {
         assertThat(data.path("paymentAttempts")).hasSize(1);
         assertThat(data.path("paymentAttempts").path(0).path("value").path("status").asText()).isEqualTo("success");
         assertThat(data.path("copyDocument").path("document_url").asText()).isNotBlank();
-        assertThat(data.path("copyLinkEmail").path("sentTo").asText()).isEqualTo("dasearch-completion@example.com");
+        assertThat(data.path("copyLinkEmail").path("sentTo").asText()).isEqualTo("divsearch-completion@example.com");
         assertThat(data.path("copyLinkEmail").path("sentAt").asText()).isNotBlank();
 
         assertThat(send(simulate(casePath, requester.token(), FRONTEND), 200)).isEqualTo(reply);
@@ -83,7 +83,7 @@ class LocalPaymentSimulationTest extends DivSearchCftlibTest {
 
     @Test
     void resumesTheSameInProgressAttemptAndRejectsAnUnrelatedPayment() throws Exception {
-        var requester = createCitizen("dasearch-resume-completion@example.com");
+        var requester = createCitizen("divsearch-resume-completion@example.com");
         var systemUpdateToken = signIn(SYSTEM_UPDATE_EMAIL, DivSearchDefinition.SYSTEM_UPDATE_ACCESS_PROFILE);
         String casePath = createAssignedDraft(systemUpdateToken, CASE_TYPE, requester);
         recordAndConfirmMatch(casePath, requester.token());
