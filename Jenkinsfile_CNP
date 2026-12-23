@@ -30,6 +30,12 @@ withPipeline("java", product, component) {
   }
 
   afterSuccess('checkout') {
+    // Restore Preview HLDS once the definition importer can authenticate in AAT.
+    if (branch.isPR()) {
+      echo 'Temporarily skipping DA Search CCD import for Preview'
+      return
+    }
+
     def autoDeployTargets = [demo: environments.demoName, perftest: environments.perftestName, ithc: environments.ithcName]
     def importTarget = branch.isPR() || branch.isMaster()
       ? environments.nonProdName : autoDeployTargets[env.BRANCH_NAME]
