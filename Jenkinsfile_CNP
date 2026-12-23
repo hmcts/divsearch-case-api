@@ -3,19 +3,14 @@
 @Library("Infrastructure@2.16.0")
 
 import uk.gov.hmcts.contino.Environment
-import uk.gov.hmcts.contino.GradleBuilder
-import uk.gov.hmcts.contino.MetricsPublisher
 import uk.gov.hmcts.contino.ProjectBranch
-import uk.gov.hmcts.pipeline.EnvironmentApprovals
 
 def product = "divsearch"
 def component = "case-api"
-def builder = new GradleBuilder(this, product)
 def environments = new Environment(env)
 def branch = new ProjectBranch(env.BRANCH_NAME)
 
 withPipeline("java", product, component) {
-  def pipeline = delegate
   disableLegacyDeployment()
   enableAksStagingDeployment()
   disableSmokeTestSecrets()
@@ -30,22 +25,7 @@ withPipeline("java", product, component) {
     env.DIVSEARCH_CASE_TYPE_SUFFIX = ""
   }
 
-  afterSuccess('checkout') {
-    def metricsPublisher = new MetricsPublisher(this, currentBuild, product, component)
-    // The shared library selects the deployment environment before checkout.
-    approvedEnvironmentRepository(env.DEPLOYMENT_ENVIRONMENT, metricsPublisher) {
-      // Preview definitions are imported into shared AAT.
-      if (branch.isPR() && !new EnvironmentApprovals(this).isApproved(environments.nonProdName, env.GIT_URL)) {
-        echo 'Skipping DA Search CCD import because approval for the shared AAT definition store is missing'
-        return
-      }
-
-      // Restore HLDS once the definition importer can authenticate in AAT.
-      // def skipProd = !branch.isMaster() || !new EnvironmentApprovals(this).isApproved(environments.prodName, env.GIT_URL)
-      // pipeline.enableHighLevelDataSetup(product, skipProd)
-      echo 'Temporarily skipping DA Search CCD import'
-    }
-  }
+  // enableHighLevelDataSetup(product, true)
 
   before('highleveldatasetup') {
     def target = env.DEPLOYMENT_ENVIRONMENT
