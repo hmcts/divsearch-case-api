@@ -3,8 +3,10 @@ package uk.gov.hmcts.reform.divsearch;
 import java.net.http.HttpRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import uk.gov.hmcts.ccd.sdk.runtime.CallbackController;
 import uk.gov.hmcts.reform.authorisation.exceptions.InvalidTokenException;
+import uk.gov.hmcts.reform.divsearch.ccd.DivSearchDefinition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,13 +16,16 @@ class CcdCallbackHttpTest extends DivSearchHttpTest {
     private static final String CCD_TOKEN = "ccd-data-test-token";
     private static final String CASE_CALLBACK = """
         {
-          "event_id": "create-draft",
-          "case_details": {"jurisdiction": "DIVORCE", "case_type_id": "DIV_SEARCH", "state": "Draft", "case_data": {}}
+          "event_id": "%s",
+          "case_details": {"jurisdiction": "DIVORCE", "case_type_id": "%s", "state": "Draft", "case_data": {}}
         }
         """;
 
     @Autowired
     private CallbackController callbackController;
+
+    @Value("${divsearch.case-type-suffix}")
+    private String caseTypeSuffix;
 
     @Test
     void registersSdkCallbackController() {
@@ -43,12 +48,9 @@ class CcdCallbackHttpTest extends DivSearchHttpTest {
         allowUserToken();
         when(serviceAuth.getServiceName("Bearer " + CCD_TOKEN)).thenReturn("ccd_data");
 
-        var response = send(request("/callbacks/about-to-submit?eventId=confirm-case-match")
+        var response = send(callback("confirm-case-match")
             .header("Authorization", USER_TOKEN)
-            .header("ServiceAuthorization", CCD_TOKEN)
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers
-                .ofString(CASE_CALLBACK.replace("create-draft", "confirm-case-match"))));
+            .header("ServiceAuthorization", CCD_TOKEN));
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(json.readTree(response.body()).path("errors"))
@@ -91,8 +93,13 @@ class CcdCallbackHttpTest extends DivSearchHttpTest {
     }
 
     private HttpRequest.Builder callback() {
-        return request("/callbacks/about-to-submit?eventId=create-draft")
+        return callback("create-draft");
+    }
+
+    private HttpRequest.Builder callback(String eventId) {
+        return request("/callbacks/about-to-submit?eventId=" + eventId)
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(CASE_CALLBACK));
+            .POST(HttpRequest.BodyPublishers.ofString(
+                CASE_CALLBACK.formatted(eventId, DivSearchDefinition.caseTypeId(caseTypeSuffix))));
     }
 }

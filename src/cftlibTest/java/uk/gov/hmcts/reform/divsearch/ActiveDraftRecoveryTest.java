@@ -6,6 +6,7 @@ import java.net.http.HttpResponse;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import uk.gov.hmcts.reform.divsearch.ccd.DivSearchDefinition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.hmcts.reform.divsearch.citizen.event.ConfirmCaseMatch.CONFIRM_CASE_MATCH;
@@ -79,6 +80,24 @@ class ActiveDraftRecoveryTest extends DivSearchCftlibTest {
         awaitNoActiveDraft(citizen.token());
         assertThat(send(draftApiRequest("/" + first, citizen.token()).GET().build(), 200).path("state").asText())
             .isEqualTo("Cancelled");
+    }
+
+    @Test
+    void recoversOnlyTheAssignedDraftEvenWhenTheRequesterHasBroaderCcdReadAccess() throws Exception {
+        String ownerToken = createRequester("divsearch-recovery-caseworker@example.com", "caseworker",
+            DivSearchDefinition.SUPERUSER_ACCESS_PROFILE).token();
+        String otherToken = createRequester("divsearch-recovery-other-caseworker@example.com", "caseworker",
+            DivSearchDefinition.SYSTEM_UPDATE_ACCESS_PROFILE).token();
+
+        String reference = createDraft(ownerToken);
+        awaitActiveDraft(ownerToken, "/caseReference", reference);
+        assertThat(readCase("/cases/" + reference, otherToken).path("id").asText()).isEqualTo(reference);
+        assertNoActiveDraft(otherToken);
+
+        String otherReference = createDraft(otherToken);
+        awaitActiveDraft(otherToken, "/caseReference", otherReference);
+        assertThat(readCase("/cases/" + otherReference, ownerToken).path("id").asText()).isEqualTo(otherReference);
+        awaitActiveDraft(ownerToken, "/caseReference", reference);
     }
 
     private String createDraft(String token) throws Exception {

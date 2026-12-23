@@ -92,11 +92,12 @@ class DraftEndpointTest extends DivSearchHttpTest {
         verifyNoInteractions(draftCreationService, activeDraftDiscovery, draftActions);
     }
 
-    @Test
-    void returnsTheActiveDraftWithoutCachingIt() throws Exception {
-        allowDiscoveryRoles("citizen");
+    @ParameterizedTest
+    @ValueSource(strings = {"citizen", "caseworker", "caseworker-divorce-systemupdate", "caseworker-divorce-superuser"})
+    void returnsTheActiveDraftWithoutCachingIt(String role) throws Exception {
+        allowDiscoveryRoles("caseworker", role);
         allowFrontendToken();
-        when(activeDraftDiscovery.findActive(USER_TOKEN)).thenReturn(Optional.of(
+        when(activeDraftDiscovery.findActive(USER_TOKEN, "synthetic-requester", null)).thenReturn(Optional.of(
             new DraftStatus("1234567890123456", DivSearchState.Draft, null, null, true, false, null)));
 
         var response = send(discoveryRequest());
@@ -186,7 +187,7 @@ class DraftEndpointTest extends DivSearchHttpTest {
     void distinguishesAnEmptySearchFromAProblem() throws Exception {
         allowDiscoveryRoles("citizen");
         allowFrontendToken();
-        when(activeDraftDiscovery.findActive(USER_TOKEN)).thenReturn(Optional.empty());
+        when(activeDraftDiscovery.findActive(USER_TOKEN, "synthetic-requester", null)).thenReturn(Optional.empty());
 
         var response = send(discoveryRequest());
 
@@ -199,7 +200,8 @@ class DraftEndpointTest extends DivSearchHttpTest {
     void passesTheRestartExclusionToTheServiceWithTheRequesterToken() throws Exception {
         allowDiscoveryRoles("citizen");
         allowFrontendToken();
-        when(activeDraftDiscovery.findActive(USER_TOKEN, "1234567890123456")).thenReturn(Optional.empty());
+        when(activeDraftDiscovery.findActive(USER_TOKEN, "synthetic-requester", "1234567890123456"))
+            .thenReturn(Optional.empty());
 
         var response = send(request("/drafts/active?excludeCancelledReference=1234567890123456").GET()
             .header("Authorization", USER_TOKEN).header("ServiceAuthorization", FRONTEND_TOKEN));
@@ -212,7 +214,7 @@ class DraftEndpointTest extends DivSearchHttpTest {
     void returnsASafeProblemWhenDiscoveryIsUnavailable() throws Exception {
         allowDiscoveryRoles("citizen");
         allowFrontendToken();
-        when(activeDraftDiscovery.findActive(USER_TOKEN))
+        when(activeDraftDiscovery.findActive(USER_TOKEN, "synthetic-requester", null))
             .thenThrow(new DraftException(DraftException.Code.ACTIVE_DRAFT_LOOKUP_UNAVAILABLE,
                 new IllegalStateException(PRIVATE_ERROR)));
 
@@ -224,18 +226,6 @@ class DraftEndpointTest extends DivSearchHttpTest {
             value -> assertThat(value).startsWith("application/problem+json"));
         assertThat(json.readTree(response.body()).path("code").asText()).isEqualTo("ACTIVE_DRAFT_LOOKUP_UNAVAILABLE");
         assertThat(response.body()).doesNotContain(PRIVATE_ERROR);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"caseworker-divorce-systemupdate", "caseworker-divorce-superuser"})
-    void doesNotRunACitizenSearchWithAPrivilegedRoleEvenIfTheUserAlsoHasTheCitizenRole(String privilegedRole)
-        throws Exception {
-        allowFrontendToken();
-        allowDiscoveryRoles(privilegedRole);
-        assertThat(send(discoveryRequest()).statusCode()).isEqualTo(403);
-        allowDiscoveryRoles("citizen", privilegedRole);
-        assertThat(send(discoveryRequest()).statusCode()).isEqualTo(403);
-        verifyNoInteractions(draftCreationService, activeDraftDiscovery, draftActions);
     }
 
     @ParameterizedTest

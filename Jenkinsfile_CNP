@@ -3,18 +3,14 @@
 @Library("Infrastructure@2.16.0")
 
 import uk.gov.hmcts.contino.Environment
-import uk.gov.hmcts.contino.GradleBuilder
 import uk.gov.hmcts.contino.ProjectBranch
-import uk.gov.hmcts.pipeline.EnvironmentApprovals
 
 def product = "divsearch"
 def component = "case-api"
-def builder = new GradleBuilder(this, product)
 def environments = new Environment(env)
 def branch = new ProjectBranch(env.BRANCH_NAME)
 
 withPipeline("java", product, component) {
-  def pipeline = delegate
   disableLegacyDeployment()
   enableAksStagingDeployment()
   disableSmokeTestSecrets()
@@ -29,22 +25,7 @@ withPipeline("java", product, component) {
     env.DIVSEARCH_CASE_TYPE_SUFFIX = ""
   }
 
-  afterSuccess('checkout') {
-    def autoDeployTargets = [demo: environments.demoName, perftest: environments.perftestName, ithc: environments.ithcName]
-    def importTarget = branch.isPR() || branch.isMaster()
-      ? environments.nonProdName : autoDeployTargets[env.BRANCH_NAME]
-    if (importTarget) {
-      def approvals = new EnvironmentApprovals(this)
-      def targetApproved = approvals.isApproved(importTarget, env.GIT_URL)
-      def previewApproved = !branch.isPR() || approvals.isApproved(environments.previewName, env.GIT_URL)
-      if (targetApproved && previewApproved) {
-        def skipProd = !branch.isMaster() || !approvals.isApproved(environments.prodName, env.GIT_URL)
-        pipeline.enableHighLevelDataSetup(product, skipProd)
-      } else {
-        echo "Skipping DA Search CCD import because deployment approval is missing for this build"
-      }
-    }
-  }
+  // enableHighLevelDataSetup(product, true)
 
   before('highleveldatasetup') {
     def target = env.DEPLOYMENT_ENVIRONMENT

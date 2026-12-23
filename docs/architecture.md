@@ -63,29 +63,30 @@ See [deployment prerequisites and recovery](deployment.md#draft-creation-and-cas
 ## Recover an active request
 
 `GET /drafts/active` accepts the signed-in requester's IDAM bearer token and the approved frontend
-S2S token. It takes no owner or case reference from the browser. Discovery requires the verified
-`citizen` role and rejects the superuser and system-update roles with `403` so their wider
-CCD grants cannot select a request for the citizen journey. DA Search uses the shared CCD
-client's `POST /searchCases?ctid={caseType}` with that requester token and the Case API's outbound
-S2S identity. CCD applies its access rules. The query selects `Draft` and `AwaitingPayment` in the
-configured regular or preview case type. One search returns the most recently modified result,
-using the higher CCD case reference if modification times tie. The API builds the requester-safe
+S2S token. It uses the verified IDAM user ID to confirm case-scoped `[CREATOR]` access.
+DA Search searches the configured regular or preview case type for `Draft` and
+`AwaitingPayment` through CCD's `POST /searchCases?ctid={caseType}` with the requester
+token and the Case API's S2S identity. It checks each page of candidate references against the
+requester's assignments using CCD's `GET /case-users`. It returns the most recently modified
+assigned case, with the higher CCD case reference breaking a tie. The API builds the requester-safe
 status from the indexed state, saved match and payment flags.
 
 | Response | Meaning |
 | --- | --- |
-| `200` | The latest indexed active case, projected to the requester-safe status. |
-| `204` | No active case is visible in the current search. |
-| `503 ACTIVE_DRAFT_LOOKUP_UNAVAILABLE` | CCD search failed or did not return a usable result. Retry recovery before allowing creation. |
+| `200` | The latest indexed active case assigned to the requester, projected to the requester-safe status. |
+| `204` | No active case in the search is assigned to the requester. |
+| `503 ACTIVE_DRAFT_LOOKUP_UNAVAILABLE` | CCD search or assignment lookup could not verify the result. Retry recovery before allowing creation. |
 
 Discovery responses use `Cache-Control: no-store`. Search excludes indexed `Cancelled` and
 `Completed` states. A recent state or payment change can take time to appear in discovery.
-Case reads and actions still use current CCD state and permissions.
+Discovery reports an unavailable lookup if the candidate count changes between pages or the CCD
+search window ends before all candidates can be checked. Case reads and actions use current CCD
+state and permissions.
 
 After a confirmed cancellation the frontend can include its server-held reference as
-`excludeCancelledReference` on the pre-create lookup. The API reads that case with the
-same requester token and requires `Cancelled` before filtering out the reference, so any
-other active draft can still be selected. An invalid or inaccessible reference returns
+`excludeCancelledReference` on the pre-create lookup. The API verifies the requester’s `[CREATOR]`
+assignment and reads that case with the requester token. It requires `Cancelled` before filtering
+out the reference, so any other assigned active draft can still be selected. An invalid or inaccessible reference returns
 `404 REQUEST_NOT_FOUND`, a case in another state returns `409 REQUEST_CONFLICT`, and a
 CCD failure returns `503 ACTIVE_DRAFT_LOOKUP_UNAVAILABLE`. Each stops creation. Ordinary
 sign-in discovery sends no exclusion.

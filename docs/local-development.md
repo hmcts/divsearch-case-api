@@ -46,16 +46,17 @@ Search for `1738-6691-1718-6360` or `12345678901234` to match a synthetic case. 
 ## Simulate payment and notification
 
 With `bootWithCCD` running, the frontend server can send an empty
-`POST /drafts/{caseReference}/simulate-payment-success` using the assigned citizen's IDAM bearer
-and the frontend's `ServiceAuthorization`. Confirm a matched case into `AwaitingPayment` first.
+`POST /drafts/{caseReference}/simulate-payment-success` using the requester's IDAM bearer token and the frontend's `ServiceAuthorization`. The API
+checks the requester's case-scoped `[CREATOR]` assignment in CCD. Confirm a matched case into
+`AwaitingPayment` first.
 The route exists only in the CFTLib source set.
 
-The simulator records payment intent as the citizen and records the synthetic service request,
+The simulator records payment intent as the requester and records the synthetic service request,
 attempt and verified result as the system-update user. It stores a sample copy in local CDAM and
 records a simulated accepted send. It returns `200` with `caseReference` and `state: Completed`
 after CCD confirms completion. It makes no live payment or email calls.
 
-Repeat the same request as the same citizen after an unconfirmed response. The simulator checks
+Repeat the same request as the same requester after an unconfirmed response. The simulator checks
 the saved CCD events using stable references and acknowledges the same completion. Hidden cases
 and other requesters' cases return `404 REQUEST_NOT_FOUND`. A visible but ineligible request returns
 `409 REQUEST_CONFLICT`, and unconfirmed progress returns `502 REQUEST_UPDATE_UNCONFIRMED`.
