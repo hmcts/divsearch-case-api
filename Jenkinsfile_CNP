@@ -30,12 +30,6 @@ withPipeline("java", product, component) {
   }
 
   afterSuccess('checkout') {
-    // Restore Preview HLDS once the definition importer can authenticate in AAT.
-    if (branch.isPR()) {
-      echo 'Temporarily skipping DA Search CCD import for Preview'
-      return
-    }
-
     def autoDeployTargets = [demo: environments.demoName, perftest: environments.perftestName, ithc: environments.ithcName]
     def importTarget = branch.isPR() || branch.isMaster()
       ? environments.nonProdName : autoDeployTargets[env.BRANCH_NAME]
@@ -44,8 +38,10 @@ withPipeline("java", product, component) {
       def targetApproved = approvals.isApproved(importTarget, env.GIT_URL)
       def previewApproved = !branch.isPR() || approvals.isApproved(environments.previewName, env.GIT_URL)
       if (targetApproved && previewApproved) {
-        def skipProd = !branch.isMaster() || !approvals.isApproved(environments.prodName, env.GIT_URL)
-        pipeline.enableHighLevelDataSetup(product, skipProd)
+        // Restore HLDS once the definition importer can authenticate in AAT.
+        // def skipProd = !branch.isMaster() || !approvals.isApproved(environments.prodName, env.GIT_URL)
+        // pipeline.enableHighLevelDataSetup(product, skipProd)
+        echo 'Temporarily skipping DA Search CCD import'
       } else {
         echo "Skipping DA Search CCD import because deployment approval is missing for this build"
       }
