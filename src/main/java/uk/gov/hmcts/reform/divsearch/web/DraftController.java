@@ -47,7 +47,7 @@ class DraftController {
         @RequestAttribute(VERIFIED_USER_ROLES) List<String> roles,
         @RequestParam(name = "excludeCancelledReference", required = false) String excludeCancelledReference
     ) {
-        if (!CitizenAccess.isEligible(roles)) {
+        if (CitizenAccess.hasPrivilegedRole(roles)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore()).build();
         }
         var result = excludeCancelledReference == null

@@ -92,9 +92,10 @@ class DraftEndpointTest extends DivSearchHttpTest {
         verifyNoInteractions(draftCreationService, activeDraftDiscovery, draftActions);
     }
 
-    @Test
-    void returnsTheActiveDraftWithoutCachingIt() throws Exception {
-        allowDiscoveryRoles("citizen");
+    @ParameterizedTest
+    @ValueSource(strings = {"citizen", "caseworker"})
+    void returnsTheActiveDraftWithoutCachingIt(String role) throws Exception {
+        allowDiscoveryRoles(role);
         allowFrontendToken();
         when(activeDraftDiscovery.findActive(USER_TOKEN)).thenReturn(Optional.of(
             new DraftStatus("1234567890123456", DivSearchState.Draft, null, null, true, false, null)));
@@ -228,12 +229,14 @@ class DraftEndpointTest extends DivSearchHttpTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"caseworker-divorce-systemupdate", "caseworker-divorce-superuser"})
-    void doesNotRunACitizenSearchWithAPrivilegedRoleEvenIfTheUserAlsoHasTheCitizenRole(String privilegedRole)
+    void doesNotRunDiscoveryWithAPrivilegedRoleEvenIfTheUserHasAnotherRole(String privilegedRole)
         throws Exception {
         allowFrontendToken();
         allowDiscoveryRoles(privilegedRole);
         assertThat(send(discoveryRequest()).statusCode()).isEqualTo(403);
         allowDiscoveryRoles("citizen", privilegedRole);
+        assertThat(send(discoveryRequest()).statusCode()).isEqualTo(403);
+        allowDiscoveryRoles("caseworker", privilegedRole);
         assertThat(send(discoveryRequest()).statusCode()).isEqualTo(403);
         verifyNoInteractions(draftCreationService, activeDraftDiscovery, draftActions);
     }

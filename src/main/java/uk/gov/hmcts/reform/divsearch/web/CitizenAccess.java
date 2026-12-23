@@ -10,7 +10,10 @@ final class CitizenAccess {
     }
 
     static boolean isEligible(List<String> roles) {
-        return roles.contains("citizen") && !roles.contains(SUPERUSER_ACCESS_PROFILE)
-            && !roles.contains(SYSTEM_UPDATE_ACCESS_PROFILE);
+        return roles.contains("citizen") && !hasPrivilegedRole(roles);
+    }
+
+    static boolean hasPrivilegedRole(List<String> roles) {
+        return roles.contains(SUPERUSER_ACCESS_PROFILE) || roles.contains(SYSTEM_UPDATE_ACCESS_PROFILE);
     }
 }

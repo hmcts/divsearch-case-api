@@ -63,9 +63,10 @@ See [deployment prerequisites and recovery](deployment.md#draft-creation-and-cas
 ## Recover an active request
 
 `GET /drafts/active` accepts the signed-in requester's IDAM bearer token and the approved frontend
-S2S token. It takes no owner or case reference from the browser. Discovery requires the verified
-`citizen` role and rejects the superuser and system-update roles with `403` so their wider
-CCD grants cannot select a request for the citizen journey. DA Search uses the shared CCD
+S2S token. Discovery is available to authenticated requesters with or without the `citizen`
+role. It rejects callers with either the superuser or system-update role with `403`, even if
+they also have other roles, because those roles can read active cases across requesters.
+Requesters get access to their assigned cases through `[CREATOR]`. DA Search uses the shared CCD
 client's `POST /searchCases?ctid={caseType}` with that requester token and the Case API's outbound
 S2S identity. CCD applies its access rules. The query selects `Draft` and `AwaitingPayment` in the
 configured regular or preview case type. One search returns the most recently modified result,
