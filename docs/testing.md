@@ -98,8 +98,8 @@ The payment intent test gives two requesters `[CREATOR]` on different `AwaitingP
 
 [`ActiveDraftRecoveryTest`](../src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/ActiveDraftRecoveryTest.java)
 uses CCD search and fresh citizen tokens to check indexed matches, payment flags and
-requester isolation. It also verifies that two requesters without the `citizen` role can
-each recover their assigned draft through CCD search. The tests verify selection of the most
+requester isolation. Two requesters with broader Divorce read access can still recover
+only their `[CREATOR]`-assigned drafts. The tests verify selection of the most
 recently modified draft across two active requests and that cancelled requests disappear after
 indexing. The copy-submission journey
 verifies that a previously discoverable paid request disappears after submission. Service

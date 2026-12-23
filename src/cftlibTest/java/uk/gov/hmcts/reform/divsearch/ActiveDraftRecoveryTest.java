@@ -3,11 +3,10 @@ package uk.gov.hmcts.reform.divsearch;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import uk.gov.hmcts.rse.ccd.lib.api.IdamUser;
+import uk.gov.hmcts.reform.divsearch.ccd.DivSearchDefinition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.hmcts.reform.divsearch.citizen.event.ConfirmCaseMatch.CONFIRM_CASE_MATCH;
@@ -84,21 +83,20 @@ class ActiveDraftRecoveryTest extends DivSearchCftlibTest {
     }
 
     @Test
-    void recoversOnlyTheAssignedDraftForARequesterWithoutTheCitizenRole() throws Exception {
-        String ownerEmail = "divsearch-recovery-caseworker@example.com";
-        String otherEmail = "divsearch-recovery-other-caseworker@example.com";
-        for (String email : List.of(ownerEmail, otherEmail)) {
-            cftlib().createIdamUser(IdamUser.quickLogin("DA Search", "Search", "Requester", email, "caseworker"));
-        }
-        String ownerToken = signIn(ownerEmail, "caseworker");
-        String otherToken = signIn(otherEmail, "caseworker");
+    void recoversOnlyTheAssignedDraftEvenWhenTheRequesterHasBroaderCcdReadAccess() throws Exception {
+        String ownerToken = createRequester("divsearch-recovery-caseworker@example.com", "caseworker",
+            DivSearchDefinition.SUPERUSER_ACCESS_PROFILE).token();
+        String otherToken = createRequester("divsearch-recovery-other-caseworker@example.com", "caseworker",
+            DivSearchDefinition.SYSTEM_UPDATE_ACCESS_PROFILE).token();
 
         String reference = createDraft(ownerToken);
         awaitActiveDraft(ownerToken, "/caseReference", reference);
+        assertThat(readCase("/cases/" + reference, otherToken).path("id").asText()).isEqualTo(reference);
         assertNoActiveDraft(otherToken);
 
         String otherReference = createDraft(otherToken);
         awaitActiveDraft(otherToken, "/caseReference", otherReference);
+        assertThat(readCase("/cases/" + otherReference, ownerToken).path("id").asText()).isEqualTo(otherReference);
         awaitActiveDraft(ownerToken, "/caseReference", reference);
     }
 

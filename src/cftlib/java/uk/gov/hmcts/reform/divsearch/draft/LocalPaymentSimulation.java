@@ -34,14 +34,17 @@ import static uk.gov.hmcts.reform.divsearch.systemupdate.event.SendNotification.
 public class LocalPaymentSimulation {
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
     private final CcdDraftGateway ccd;
+    private final DraftOwnership ownership;
     private final IdamService idamService;
     private final ObjectMapper mapper;
     private final LocalCopyStore copyStore;
     private final String caseType;
 
-    LocalPaymentSimulation(CcdDraftGateway ccd, IdamService idamService, ObjectMapper mapper, LocalCopyStore copyStore,
+    LocalPaymentSimulation(CcdDraftGateway ccd, DraftOwnership ownership, IdamService idamService,
+        ObjectMapper mapper, LocalCopyStore copyStore,
         @Value("${divsearch.case-type-suffix}") String suffix) {
         this.ccd = ccd;
+        this.ownership = ownership;
         this.idamService = idamService;
         this.mapper = mapper;
         this.copyStore = copyStore;
@@ -58,6 +61,7 @@ public class LocalPaymentSimulation {
         }
         try {
             var serviceToken = ccd.serviceToken();
+            ownership.requireCreator(reference, requesterToken, requesterId, serviceToken);
             var systemUpdateUser = idamService.retrieveSystemUpdateUserDetails();
             new Simulation(reference, requesterToken, requesterEmail, key, serviceToken, systemUpdateUser.bearerToken())
                 .run();
@@ -106,12 +110,11 @@ public class LocalPaymentSimulation {
         }
 
         private void run() {
-            boolean requesterCanRead = canReadAwaitingPayment(reference, requester, service);
             SavedRequest saved = read();
             if (completed(saved)) {
                 return;
             }
-            if (!requesterCanRead) {
+            if (!canReadAwaitingPayment(reference, requester, service)) {
                 throw new DraftException(REQUEST_NOT_FOUND);
             }
             checkEligible(saved);

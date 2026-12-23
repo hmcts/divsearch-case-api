@@ -1,6 +1,5 @@
 package uk.gov.hmcts.reform.divsearch.web;
 
-import java.util.List;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -25,7 +24,6 @@ import uk.gov.hmcts.reform.divsearch.ccd.model.CaseSearchRequest;
 
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static uk.gov.hmcts.reform.divsearch.web.IdamAuthenticationInterceptor.VERIFIED_USER_ID;
-import static uk.gov.hmcts.reform.divsearch.web.IdamAuthenticationInterceptor.VERIFIED_USER_ROLES;
 
 @RestController
 @RequiresService(RequiresService.Caller.FRONTEND)
@@ -44,15 +42,10 @@ class DraftController {
     @GetMapping("/drafts/active")
     ResponseEntity<DraftStatus> findActive(
         @RequestHeader(AUTHORIZATION) String requesterToken,
-        @RequestAttribute(VERIFIED_USER_ROLES) List<String> roles,
+        @RequestAttribute(VERIFIED_USER_ID) String requesterId,
         @RequestParam(name = "excludeCancelledReference", required = false) String excludeCancelledReference
     ) {
-        if (CitizenAccess.hasPrivilegedRole(roles)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore()).build();
-        }
-        var result = excludeCancelledReference == null
-            ? activeDraftDiscovery.findActive(requesterToken)
-            : activeDraftDiscovery.findActive(requesterToken, excludeCancelledReference);
+        var result = activeDraftDiscovery.findActive(requesterToken, requesterId, excludeCancelledReference);
         return result
             .map(draft -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(draft))
             .orElseGet(() -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build());

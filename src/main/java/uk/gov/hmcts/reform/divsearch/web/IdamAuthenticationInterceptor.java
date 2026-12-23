@@ -3,7 +3,6 @@ package uk.gov.hmcts.reform.divsearch.web;
 import feign.FeignException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.List;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -14,7 +13,6 @@ import uk.gov.hmcts.reform.idam.client.IdamClient;
 class IdamAuthenticationInterceptor implements HandlerInterceptor {
     static final String VERIFIED_USER_ID = "divsearch.verifiedUserId";
     static final String VERIFIED_USER_EMAIL = "divsearch.verifiedUserEmail";
-    static final String VERIFIED_USER_ROLES = "divsearch.verifiedUserRoles";
     private static final String BEARER = "Bearer ";
     private final IdamClient idamClient;
 
@@ -36,7 +34,6 @@ class IdamAuthenticationInterceptor implements HandlerInterceptor {
             if (user != null && user.getUid() != null && !user.getUid().isBlank()) {
                 request.setAttribute(VERIFIED_USER_ID, user.getUid());
                 request.setAttribute(VERIFIED_USER_EMAIL, user.getSub());
-                request.setAttribute(VERIFIED_USER_ROLES, user.getRoles() == null ? List.of() : user.getRoles());
                 return true;
             }
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

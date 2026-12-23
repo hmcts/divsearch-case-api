@@ -25,8 +25,10 @@ class LocalPaymentSimulationTest extends DivSearchCftlibTest {
 
     @Test
     void recordsPaymentAndNotificationAndOnlyAcknowledgesReplayForTheSameRequester() throws Exception {
-        var requester = createCitizen("divsearch-completion@example.com");
-        var other = createCitizen("divsearch-foreign-completion@example.com");
+        var requester = createRequester("divsearch-completion@example.com", "caseworker",
+            DivSearchDefinition.SUPERUSER_ACCESS_PROFILE);
+        var other = createRequester("divsearch-foreign-completion@example.com", "caseworker",
+            DivSearchDefinition.SYSTEM_UPDATE_ACCESS_PROFILE);
         var systemUpdateUser = signInIdentity(SYSTEM_UPDATE_EMAIL, DivSearchDefinition.SYSTEM_UPDATE_ACCESS_PROFILE);
         var systemUpdateToken = systemUpdateUser.token();
         String casePath = createAssignedDraft(systemUpdateToken, CASE_TYPE, requester);
@@ -34,12 +36,13 @@ class LocalPaymentSimulationTest extends DivSearchCftlibTest {
             .isEqualTo("REQUEST_CONFLICT");
 
         recordAndConfirmMatch(casePath, requester.token());
+        assertThat(readCase(casePath, other.token()).path("state").asText()).isEqualTo("AwaitingPayment");
         assertThat(send(simulate(casePath, other.token(), FRONTEND), 404).path("code").asText())
             .isEqualTo("REQUEST_NOT_FOUND");
         assertThat(client.send(simulate(casePath, requester.token(), "ccd_data"),
             HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
-        assertThat(client.send(simulate(casePath, systemUpdateToken, FRONTEND),
-            HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
+        assertThat(send(simulate(casePath, systemUpdateToken, FRONTEND), 404).path("code").asText())
+            .isEqualTo("REQUEST_NOT_FOUND");
 
         var reply = send(simulate(casePath, requester.token(), FRONTEND), 200);
         assertThat(reply).isEqualTo(json.valueToTree(Map.of(
@@ -58,7 +61,7 @@ class LocalPaymentSimulationTest extends DivSearchCftlibTest {
         assertThat(readCase(casePath, systemUpdateToken).path("data")).isEqualTo(data);
         assertThat(send(simulate(casePath, other.token(), FRONTEND), 404).path("code").asText())
             .isEqualTo("REQUEST_NOT_FOUND");
-        assertDenied(ccdRequest(casePath, "case", requester.token()).GET().build());
+        assertThat(readCase(casePath, requester.token()).path("state").asText()).isEqualTo("Completed");
 
         var superuserToken = signIn(SUPERUSER_EMAIL, DivSearchDefinition.SUPERUSER_ACCESS_PROFILE);
         var events = readCaseView(casePath, superuserToken).path("events");

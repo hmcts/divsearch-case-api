@@ -143,8 +143,12 @@ abstract class DivSearchCftlibTest extends CftlibTest {
     }
 
     Identity createCitizen(String email) throws Exception {
-        cftlib().createIdamUser(IdamUser.quickLogin("DA Search", "Search", "Requester", email, "citizen"));
-        return signInIdentity(email, "citizen");
+        return createRequester(email, "citizen");
+    }
+
+    Identity createRequester(String email, String... roles) throws Exception {
+        cftlib().createIdamUser(IdamUser.quickLogin("DA Search", "Search", "Requester", email, roles));
+        return signInIdentity(email, roles);
     }
 
     HttpRequest.Builder draftApiRequest(String path, String token) {
@@ -184,7 +188,7 @@ abstract class DivSearchCftlibTest extends CftlibTest {
         }
     }
 
-    Identity signInIdentity(String email, String roleName) throws Exception {
+    Identity signInIdentity(String email, String... expectedRoles) throws Exception {
         String form = "grant_type=password&client_id=cftlib&client_secret=cftlib&scope=openid+profile+roles"
             + "&username=" + URLEncoder.encode(email, StandardCharsets.UTF_8) + "&password=password";
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:5062/o/token"))
@@ -201,10 +205,11 @@ abstract class DivSearchCftlibTest extends CftlibTest {
             .GET().build();
         JsonNode user = send(userInfo, 200);
         var roles = assertThat(user.path("roles")).extracting(JsonNode::asText);
-        if ("citizen".equals(roleName)) {
+        roles.contains(expectedRoles);
+        if (!List.of(expectedRoles).contains("citizen")) {
+            roles.doesNotContain("citizen");
+        } else if (expectedRoles.length == 1) {
             roles.containsExactly("citizen");
-        } else {
-            roles.contains(roleName).doesNotContain("citizen");
         }
         String id = user.path("uid").asText();
         assertThat(id).isNotBlank();
