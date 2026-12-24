@@ -71,7 +71,7 @@ ext['jackson-2-bom.version'] = '2.23.0'
 dependencyManagement {
     imports {
         // Keep the runtime S2S client's Spring Cloud dependencies aligned with Spring Boot 4.2.
-        mavenBom 'org.springframework.cloud:spring-cloud-dependencies:2026.0.0'
+        mavenBom 'org.springframework.cloud:spring-cloud-dependencies:2026.0.1'
     }
 }
 
