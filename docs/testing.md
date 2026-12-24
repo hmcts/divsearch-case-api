@@ -22,7 +22,7 @@ Use more than one layer for a journey when each test catches a different failure
 
 The command checks the code and documentation, compiles the importer, runs CFTLib, generates the definition and packages the application. Jenkins runs the same Gradle `check` task. Use `./gradlew cftlibTest` to rerun only the centralised CCD integration. For documentation-only changes, run `./gradlew checkDocs`. For the packaged API health check, use the [standalone walkthrough](local-development.md#run-the-standalone-api).
 
-The CFTLib task runs the HTTP-based [`DraftCreationAndAccessTest`](../src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/DraftCreationAndAccessTest.java) and [`PaymentAndSubmissionTest`](../src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/PaymentAndSubmissionTest.java) suites. It starts the local stack with both ExUI apps disabled. Use the [local startup prerequisites](local-development.md) and keep `lsof` on `PATH`.
+The CFTLib task runs the HTTP-based [`DraftCreationAndAccessTest`](../src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/DraftCreationAndAccessTest.java) and [`PaymentAndSubmissionTest`](../src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/PaymentAndSubmissionTest.java) suites. It starts the local stack with the casework and organisation management UIs disabled. Use the [local startup prerequisites](local-development.md) and keep `lsof` on `PATH`.
 
 If a verified `bootWithCCD` session from this checkout is running, `cftlibTest` stops it and waits for its ports to clear before starting the test stack. The original `bootWithCCD` terminal can report exit code 143 when it receives the shutdown signal. If another checkout, a concurrent test or a standalone process owns a required port, the task reports the conflict and leaves the owner running. See [startup troubleshooting](local-development.md#troubleshoot-startup) for how to free the port.
 
@@ -120,9 +120,10 @@ records both the original failed attempt and the new in-progress attempt.
 The completion test reads the case back after CCD rejects notification without a stored copy
 or an accepted send record and verifies that payment success is still recorded. It uploads the
 copy to local CDAM and downloads it as the system-update user. The requester can read in
-`Draft` and `AwaitingPayment`. At `Completed`, CCD denies direct and ExUI case reads and
-the document download even with the same `[CREATOR]` assignment. The superuser keeps
-a read-only ExUI case view and can see the saved notification record.
+`Draft` and `AwaitingPayment`. At `Completed`, CCD denies requests to the direct case-read
+and case-view endpoints and denies the document download even with the same `[CREATOR]`
+assignment. The case-view response gives the superuser read-only access and includes
+the saved notification record.
 
 The [local payment simulation test](../src/cftlibTest/java/uk/gov/hmcts/reform/divsearch/LocalPaymentSimulationTest.java)
 runs the frontend-facing endpoint through real CCD and local CDAM. It checks History, saved

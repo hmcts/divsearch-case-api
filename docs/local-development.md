@@ -31,7 +31,7 @@ The test verifies the draft and callback routes and writes the JSON to `build/op
 ./gradlew bootWithCCD
 ```
 
-CFTLib generates and imports the case definition during startup. Open ExUI at `http://localhost:3000` and use the local simulator password `password`.
+CFTLib generates and imports the case definition during startup. Open the casework UI at `http://localhost:3000` and use the local simulator password `password`.
 
 1. Sign in as the local system-update user, `divsearch-workflow@example.com`. Choose **Create case**, select **Family Divorce**, **DA Search** and **Create DA Search request**, and submit with **Callback marker** blank. This exercises the creation callback as the backend.
 2. Sign in as the local superuser, `divsearch-caseworker@example.com`, and open the saved case by its reference. Check that **Case details** shows `callback-executed` and **History** shows the creation event. This user can review the case without editing it.

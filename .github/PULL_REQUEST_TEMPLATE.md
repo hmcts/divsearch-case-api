@@ -21,6 +21,6 @@ deployment and import order, and how to recover if rollout fails. [High Level Da
 ## How was it verified?
 
 List the checks you ran and their results. Where relevant, describe what you verified through
-CFTLib or ExUI and which case types you exercised. Record any checks you could not run and why.
+CFTLib or the local casework UI and which case types you exercised. Record any checks you could not run and why.
 For application code changes, record the changed-line coverage result and explain any shortfall.
 [Testing guide](../docs/testing.md) · [Changed-line coverage](../docs/testing.md#changed-line-coverage)

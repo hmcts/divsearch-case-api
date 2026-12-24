@@ -19,7 +19,7 @@ Application defaults are in [`application.yaml`](../src/main/resources/applicati
 | `IDAM_SYSTEM_UPDATE_PASSWORD` | `dummy` | Sets `idam.systemupdate.password` for the system-update user. |
 | `DIVSEARCH_CFTLIB_DEFINITIONS` | `build/cftlib/ccd-definition` | Absolute output path supplied by Gradle to the local definition configurer. |
 | `DIVSEARCH_CFTLIB_DATA_STORE_URL` | `http://localhost:4452/data` | Data Store base URL used by the CFTLib test and the application running inside CFTLib. |
-| `XUI_JURISDICTIONS` | `DIVORCE` | Jurisdiction configured by the Gradle CFTLib tasks for the local ExUI session. |
+| `XUI_JURISDICTIONS` | `DIVORCE` | Jurisdiction configured by the Gradle CFTLib tasks for the local casework UI. |
 
 When changing the API host or port, set `DIVSEARCH_CALLBACK_URL` to a URL reachable from CCD and regenerate the definition. For example, `SERVER_PORT=5413` and `DIVSEARCH_CALLBACK_URL=http://localhost:5413` align the local listener and callback URL.
 

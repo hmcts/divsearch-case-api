@@ -1,6 +1,6 @@
 # DA Search Case API documentation
 
-- [Local development](local-development.md) for setup, standalone execution and the ExUI walkthrough.
+- [Local development](local-development.md) for setup, standalone execution and the casework UI walkthrough.
 - [Configuration](configuration.md) for application and CFTLib settings.
 - [Architecture](architecture.md) for component boundaries, case ownership and the callback flow.
 - [Testing](testing.md) for the packaged API, deployed checks and centralised CCD integration test.

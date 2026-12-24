@@ -293,8 +293,8 @@ abstract class DivSearchCftlibSession implements BuildService<BuildServiceParame
                 .split(',')[0].trim())
             ports << (url.port == -1 ? 9200 : url.port)
         }
-        def manageCasesDefault = dockerMode ? 'docker' : task.name == 'bootWithCCD' ? 'process' : 'off'
-        if (setting(environment, 'RSE_LIB_XUI', manageCasesDefault) != 'off') {
+        def caseworkUiDefault = dockerMode ? 'docker' : task.name == 'bootWithCCD' ? 'process' : 'off'
+        if (setting(environment, 'RSE_LIB_XUI', caseworkUiDefault) != 'off') {
             ports << port(environment, 'XUI_PORT', 3000)
         }
         if (setting(environment, 'RSE_LIB_XUI_MO', dockerMode ? 'docker' : 'off') != 'off') {

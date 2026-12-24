@@ -78,7 +78,7 @@ class DivSearchDefinitionPermissionsTest {
         generator.generateAllCaseTypesToJSON(output.toFile());
 
         Path definition = output.resolve(caseType);
-        assertExuiDefinition(definition, caseType, caseTypeName);
+        assertCaseworkDefinition(definition, caseType, caseTypeName);
         Path caseTypes = definition.resolve("AuthorisationCaseType.json");
         assertGrants(caseTypes, SUPERUSER, "CaseTypeID", tuple(caseType, "R"));
         assertGrants(caseTypes, SYSTEM_UPDATE, "CaseTypeID", tuple(caseType, "CRU"));
@@ -210,7 +210,7 @@ class DivSearchDefinitionPermissionsTest {
                 .filter(
                     file -> file.startsWith(eventFields) || file.equals(definition.resolve("CaseEventToFields.json")))
                 .toList())
-                .as("DA Search has no ExUI event field placements")
+                .as("DA Search defines no casework UI event field placements")
                 .isEmpty();
         }
     }
@@ -220,7 +220,7 @@ class DivSearchDefinitionPermissionsTest {
             .findFirst().orElseThrow();
     }
 
-    private void assertExuiDefinition(Path definition, String caseType, String caseTypeName) throws IOException {
+    private void assertCaseworkDefinition(Path definition, String caseType, String caseTypeName) throws IOException {
         assertThat(mapper.readTree(definition.resolve("Jurisdiction.json").toFile()))
             .extracting(row -> row.path("ID").asText(), row -> row.path("Name").asText())
             .containsExactly(tuple("DIVORCE", "Family Divorce"));
